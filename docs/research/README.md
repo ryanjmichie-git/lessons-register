@@ -18,6 +18,7 @@ Written:
 | File | Questions | Needed by |
 | --- | --- | --- |
 | `claude-code-precedence.md` | Which skill, command, subagent and plugin setting wins across levels; how permission rules merge across levels and across the Bash and PowerShell tools; what "ask" does in each mode; edit-rule paths; exec-form hooks; where auto memory lives | this repo's `.claude/settings.json` (kickoff step 0), spec 02, 04 |
+| `github-actions-refs.md` | When `GITHUB_HEAD_REF` and `GITHUB_BASE_REF` are set and their form; what `actions/checkout` checks out on a pull request and on a push; what `fetch-depth: 0` fetches; current action versions | spec 01 (R1.5), spec 06 |
 
 Already confirmed while the scaffold was built (2026-12-01), to be re-checked:
 `tool_input.file_path` is absolute for Read, Edit and Write; `permissionDecision` is
