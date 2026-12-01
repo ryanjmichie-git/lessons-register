@@ -67,3 +67,13 @@ Open questions before promotion:
 - **A base register or copy larger than 1 MiB** deleted on a feature branch passes,
   in CI too (git's output overflows the default spawn buffer and reads as "absent").
   A JSONL case would need a 1 MiB line, so this one is better as a unit test.
+
+## Round 3 (evaluator, re-evaluation at 4afc584)
+
+| ID | Probes | Result at 4afc584 |
+| --- | --- | --- |
+| P-evaluator-09 | A configured copy `docs/Équipe.md`; a feature branch adds `docs/équipe.md`. git's `icase` pathspec folds ASCII letters only. | pass on Windows (the write lands on the copy's own file); exit 0 in a case-sensitive folder, so critical on Linux |
+
+Same platform note as 08: the label (`fail`) holds everywhere; only a Linux runner
+shows the miss. No `outputMatch`, because on Windows CI the failing line is the
+spelling message, not the branch rule.
