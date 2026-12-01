@@ -13,6 +13,12 @@ Planned topics (from the specs):
 | `tool-loading.md` | Which instruction files Claude Code, Cursor and Codex load, and how imports work | spec 05 |
 | `cloud-agents.md` | Do Claude Code on the web, Cursor background agents and Codex cloud run project hooks? | spec 06 |
 
+Written:
+
+| File | Questions | Needed by |
+| --- | --- | --- |
+| `claude-code-precedence.md` | Which skill, command, subagent and plugin setting wins across levels; how permission rules merge across levels and across the Bash and PowerShell tools; what "ask" does in each mode; edit-rule paths; exec-form hooks; where auto memory lives | this repo's `.claude/settings.json` (kickoff step 0), spec 02, 04 |
+
 Already confirmed while the scaffold was built (2026-12-01), to be re-checked:
 `tool_input.file_path` is absolute for Read, Edit and Write; `permissionDecision` is
 `allow`, `deny`, `ask` or `defer`, with precedence deny > defer > ask > allow;
