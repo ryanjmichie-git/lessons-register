@@ -155,9 +155,10 @@ function checkBranch(root, config, env) {
     if (head.status !== 1 && hasGitFolder(root)) {
       throw new Error(`${config.lessonsPath}: cannot check the branch rule: git could not read this repository: ${head.err}`);
     }
-    // A branch with no commit yet, in a repo whose base exists, may have deleted the register.
-    const baseExists = head.status === 1 && bases.some((base) => git(root, ["rev-parse", "--verify", "-q", `refs/${base}`]).status === 0);
-    if (!baseExists && !files.some((file) => existsSync(join(root, file)))) return [];
+    // Outside git, or before a repo's first commit, there is nothing to compare. A branch
+    // with no commit yet, in a repo that has commits, may have deleted the register.
+    const commits = head.status === 1 ? git(root, ["rev-list", "-n", "1", "--all"]) : { status: 0, out: "" };
+    if (commits.status === 0 && commits.out === "" && !files.some((file) => existsSync(join(root, file)))) return [];
     return [
       `${config.lessonsPath}: cannot check the branch rule: found no commit at HEAD in ${root}. Run the check in a git repository, on a branch that has at least one commit.`,
     ];

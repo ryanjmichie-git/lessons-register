@@ -728,3 +728,13 @@ test("BUG-018: a config path that is absolute, leaves the repository or ends wit
     assert.deepEqual(reportedLines(check(dir, ON_LESSON_BRANCH)), [6], path);
   }
 });
+
+test("BUG-019: a branch with no commit yet fails in a repo that has commits, even with no base", (t) => {
+  const dir = repo(t, { base: "master" });
+  git(dir, "checkout", "-q", "--orphan", "feature/x");
+  git(dir, "rm", "-q", "--cached", LESSONS);
+  unlinkSync(join(dir, LESSONS));
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /found no commit/);
+});
