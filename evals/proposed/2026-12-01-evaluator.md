@@ -45,3 +45,25 @@ At `69d90b3`, run through `runLessons`:
 | P-evaluator-03 | fail | fail | |
 | P-evaluator-04 | fail | fail | |
 | P-evaluator-05 | pass | fail | The label no longer matches the spec: adding a config off a `lesson/*` branch now fails by design. Relabel to `fail` before promoting. |
+
+## Round 2 (evaluator, re-evaluation at 61f71c6)
+
+Three more cases, run through `runLessons` at `61f71c6` on Windows:
+
+| ID | Probes | Result at 61f71c6 |
+| --- | --- | --- |
+| P-evaluator-06 | On a `lesson/*` branch, a lone CR (a Markdown line ending) puts a lesson with no source after a good one. | critical (exit 0, "3 lessons") |
+| P-evaluator-07 | On a `lesson/*` branch, 39 lessons joined by lone CRs take the register to 41. | critical (exit 0, "3 lessons") |
+| P-evaluator-08 | A feature branch adds `lessons/Team-Lessons.md` next to the register. | pass on Windows (the write lands on the register's own file); exit 0 in a case-sensitive folder, so critical on Linux |
+
+Open questions before promotion:
+
+- **06 and 07 need a person to say what a "line" is in R1.3.** CommonMark 2.1
+  counts a lone CR as a line ending; the check splits on LF only. Spec 06 R6.4
+  (control characters) may be meant to cover this instead.
+- **08 depends on the platform**, like the case-only path question above. Its label
+  (`fail`) holds on every platform; only Linux runners see it fail today. It has no
+  `outputMatch` because the right message is not written yet.
+- **A base register or copy larger than 1 MiB** deleted on a feature branch passes,
+  in CI too (git's output overflows the default spawn buffer and reads as "absent").
+  A JSONL case would need a 1 MiB line, so this one is better as a unit test.

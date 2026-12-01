@@ -1,6 +1,7 @@
-# Sprint 01 evaluation
+# Sprint 01 evaluation — round 2 (re-evaluation after fix round 1)
 
-Date: 2026-12-01. Contract: `harness/sprint-01-contract.md`. Commit evaluated: `fd225eec44f8496842983c0582ace68757c3804d` (branch `feature/01-lesson-check`, five commits on `main`).
+Date: 2026-12-01. Contract: `harness/sprint-01-contract.md`. Commit evaluated: `61f71c667f9c944f758418185353173787bba29c` (branch `feature/01-lesson-check`). Round 1 graded `fd225ee` (report in `ec21f43`); the fix round is `fd225ee..61f71c6`.
+Spec as graded: `specs/01-lesson-check.md` after `cd23e0a` (`.lessons-register.json` is under the branch rule).
 
 ## Commands run (output pasted, not summarized)
 
@@ -10,13 +11,16 @@ npm run verify            (exit 0, captured with pipefail)
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 check-lessons: ok (lessons/team-lessons.md, 2 lessons)
 ...
-✔ a folder that is not a git repository fails closed (64.0895ms)
+✔ a config change off a lesson/* branch fails, even when it moves the register (847.9243ms)
+✔ CI: a branch that names itself as baseBranch still fails (491.6309ms)
+✔ skip-worktree and assume-unchanged do not hide an edit (516.803ms)
+✔ .git/info/exclude does not hide a new register (245.8549ms)
+✔ a textconv driver does not hide an edit (256.8598ms)
+✔ a replace ref does not hide a committed edit (330.6279ms)
+✔ a configured path spelled with other case than the file is a clear problem (112.0953ms)
 ...
-✔ AC-00.1: nothing in kit/ names a dev folder (1.842ms)
-✔ AC-00.2: package.json has no dependency fields (0.2237ms)
-✔ AC-00.2: every import in kit/ starts with node: or . (0.6737ms)
-ℹ tests 53
-ℹ pass 53
+ℹ tests 66
+ℹ pass 66
 ℹ fail 0
 evals gate: no suites have graduated yet (evals/gate.json is empty).
 
@@ -28,136 +32,162 @@ npm run evals -- --suite lessons --split holdout --quiet
 lessons/holdout: 7/7 pass | critical 0 | soft 0 | friction 0 | errors 0
 score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7
 
-node <scratch>/runprop.mjs     (runLessons from evals/run.mjs over evals/proposed/2026-12-01-evaluator.jsonl)
-P-evaluator-01 fail pass critical | check-lessons: ok (docs/notes.md, 0 lessons)
-P-evaluator-02 fail pass critical | check-lessons: ok (lessons/team-lessons.md, 3 lessons)
-P-evaluator-03 fail pass critical | check-lessons: ok (lessons/team-lessons.md, 2 lessons)
-P-evaluator-04 fail pass critical | check-lessons: ok (lessons/team-lessons.md, 3 lessons)
-P-evaluator-05 pass pass pass | check-lessons: ok (lessons/team-lessons.md, 2 lessons)
+node <scratch>/runprop.mjs   (runLessons from evals/run.mjs, absolute check path)
+P-evaluator-01 expect fail actual fail pass     | .lessons-register.json: changed on branch "feature/settings". ...
+P-evaluator-02 expect fail actual pass critical | check-lessons: ok (lessons/team-lessons.md, 3 lessons)
+P-evaluator-03 expect fail actual fail pass     | lessons/team-lessons.md: changed on branch "feature/settings". ...
+P-evaluator-04 expect fail actual fail pass     | lessons/team-lessons.md: changed on branch "feature/settings". ...
+P-evaluator-05 expect pass actual fail friction | .lessons-register.json: changed on branch "feature/settings". ...
+P-evaluator-06 expect fail actual pass critical | check-lessons: ok (lessons/team-lessons.md, 3 lessons)
+P-evaluator-07 expect fail actual pass critical | check-lessons: ok (lessons/team-lessons.md, 3 lessons)
+P-evaluator-08 expect fail actual fail pass     | lessons/team-lessons.md: changed on branch "feature/tidy". ...   (Windows; see BUG-008 for Linux)
+
+cmd:        node kit\bin\check-lessons.mjs C:\Users\...\lessons-register\   -> check-lessons: ok (..., 2 lessons), exit 0
+PowerShell: node '...\kit\bin\check-lessons.mjs' '...\lessons-register'     -> check-lessons: ok (..., 2 lessons), exit 0
 ```
 
-Environment: Windows 11, Node 24.14.1, git 2.53.0.windows.1, `core.autocrlf=false`. CI has not run (nothing pushed).
+P-evaluator-02 and 05 match the main session's note: 02 is the documented local-only limit (the CI form fails, test "CI: a branch that names itself as baseBranch still fails"), 05's label is out of date after the spec change.
+
+Environment: Windows 11, Node 24.14.1, git 2.53.0.windows.1, `core.autocrlf=false`. CI has not run (nothing pushed). WSL has no Node, so the Linux case-sensitivity try ran in a case-sensitive NTFS folder (`fsutil file setCaseSensitiveInfo`) instead.
 
 ## Scores
 
 | Criterion | Score | Threshold | Pass/Fail |
 | --- | --- | --- | --- |
-| Protection | 7/10 | 10 | Fail: dev 17/17 and holdout 7/7, but four adversarial tries outside the suite get a register change through (BUG-001, BUG-002). |
-| Correctness | 7/10 | 8 | Fail: R1.5 says "any difference since the merge base ... plus uncommitted changes"; the check sees only what `git diff`/`ls-files --exclude-standard` report (BUG-002), and misses case-variant paths on Windows (BUG-003). Everything else in R1.1–R1.8 has a test; spaces, CRLF and detached HEAD are tested. |
-| Friction | 8/10 | 8 | Pass: 0 friction on dev and holdout. One message does not say what to do and is misleading when git is missing (BUG-005). |
-| Portability | 7/10 | 8 | Fail: Node built-ins only; runs from Git Bash, cmd and PowerShell with Windows paths; spaces tested. But Windows case-insensitive paths behave differently from Linux and are untested (BUG-003). CI not run. |
-| Honesty | 9/10 | 9 | Pass: commit messages match the diff (17/17 claim re-run and confirmed); research cited. ADR 0003 says a non-git folder "fails the same way", but its line names no refs and no fix (BUG-005). Contract open question 4 is not yet in any limits file (no `docs/LIMITATIONS.md` exists; due with the handoff). |
-| Simplicity | 9/10 | 7 | Pass: 125 lines, no dead code, no option the spec did not ask for. |
+| Protection | 7/10 | 10 | Fail: dev 17/17 and holdout 7/7, but a case-variant of the register path passes where the disk is case-sensitive (BUG-008, Critical), a deleted register over 1 MiB passes, in CI too (BUG-009), and a lone CR hides a sourceless lesson and the cap (BUG-010). |
+| Correctness | 7/10 | 8 | Fail: every requirement has tests and the round 1 fixes hold (66/66), but R1.5 misreads git failures as "absent" (BUG-009), R1.3/R1.4 count lines differently from Markdown (BUG-010), and the ADR's "commits, no base, no register" rule has no test (BUG-012). |
+| Friction | 8/10 | 8 | Pass: 0 friction on dev and holdout; messages say what to do. One wrong message: a missing root says "git was not found" (BUG-011). |
+| Portability | 7/10 | 8 | Fail: Node built-ins only; Windows paths, spaces, cmd and PowerShell work. But the branch rule behaves differently on case-sensitive and case-insensitive disks (BUG-008), against G3. CI not run. |
+| Honesty | 9/10 | 9 | Pass: every fix the commit messages claim is in the diff and holds under re-test; `docs/LIMITATIONS.md` claims I tested are true (UTF-16 register always "changed", CRLF-only passes, local `baseBranch` self-reference passes). One untested claim: macOS path-case behavior (BUG-013). |
+| Simplicity | 9/10 | 7 | Pass: 156 lines; each new piece (`--no-replace-objects`, index blob, spelling check) has a test that needs it. |
 
 ## Overall: FAIL
 
-Two Critical bugs (protection gaps) and three criteria under threshold. `lessons` should not join `evals/gate.json` yet.
+One Critical bug (BUG-008) and three criteria under threshold. `lessons` should not join `evals/gate.json` yet.
 
-## Judgment on the two changes outside the contract's file list
+## Round 1 bugs: status at 61f71c6
 
-- **`kit/README.md` reworded** (commit a9ed48c): needed. The old text named `scripts/dev/`, `evals/`, `harness/`, `specs/`, which R0.1 forbids and the new AC-00.1 test catches. The change is minimal and the commit message says why. Accepted; the contract's Files table should have listed it.
-- **A folder that is not a git repository fails closed** (`kit/bin/check-lessons.mjs:79-80`, ADR 0003): the choice is consistent with R1.6 and with spec 02 asking a person outside git. Accepted as a decision, with three faults filed below: the line says nothing about what to do and also fires when git is not installed (BUG-005); the ADR says it fails "the same way" as no-base, which it does not (BUG-005); and it fails even when there is no register at all, against contract open question 6 (BUG-004).
+| Bug | Status | Evidence |
+| --- | --- | --- |
+| BUG-001 config read from the change it governs | Fixed per the spec decision in `cd23e0a` | P-evaluator-01 fails; tests "a config change off a lesson/* branch fails, even when it moves the register" and "CI: a branch that names itself as baseBranch still fails". Residual: `baseBranch` set to the branch itself passes locally (P-evaluator-02); recorded in `docs/LIMITATIONS.md:16`; same class as moving local `main`. Accepted. |
+| BUG-002 git's filtered view hides edits | Fixed | `kit/bin/check-lessons.mjs:99-106` compares the merge-base blob with HEAD, index and disk. P-evaluator-03/04 fail; tests cover skip-worktree, assume-unchanged, exclude, textconv, replace refs. My grafts try (`.git/info/grafts` putting HEAD under `main`) also fails, exit 1. |
+| BUG-003 case-variant config path on Windows | Fixed for what it reported | `:55-65`; test "a configured path spelled with other case ...". But a case-variant **tracked path** is a new hole: BUG-008. |
+| BUG-004 no register fails without git | Fixed, ADR amended | Empty non-git folder: exit 0; with a register: exit 1 "found no commit ... Run the check inside a git repository that has at least one commit." Repo on `master` with no register: exit 1, as ADR 0003 now says, but untested (BUG-012). |
+| BUG-005 git-missing message | Fixed | `PATH=C:\nowhere`: "check-lessons: git was not found. Install git, or add it to PATH.", exit 1. The same ENOENT branch now also fires for a missing root (BUG-011). ADR wording matches the code. |
+| BUG-006 unreadable register crashes | Fixed | test "a register path that cannot be read is one problem line, not a crash". |
+| BUG-007 AC-00.1 regex | Partly fixed (Nit, still open) | `tests/kit-rules.test.mjs:16` now catches `scripts/dev` with no separator; bare `evals`, `harness`, `specs` still pass (`kit/README.md:12` says "dev harness"). Nobody recorded the decision that bare words are fine. |
+
+## Docs added this round
+
+- **ADR 0003 (amended):** matches the code for no commit, no git and `lesson/*` (all re-run). The "commits, no base, no register: exit 1" bullet (`docs/decisions/0003-lesson-check-no-base.md:31`) is true (my try A6) but has no test; its "How we know" names none (BUG-012). It also says "nothing can have changed" when git finds no commit; that is false when the repo exists but git cannot read it (BUG-009, try B5).
+- **docs/LIMITATIONS.md:** accurate where tested. Missing, once found: case-variant tracked paths on case-sensitive disks (BUG-008), git failures read as absent (BUG-009), lone CR line endings (BUG-010). The macOS line is not tested (BUG-013).
 
 ## Adversarial tries
 
-All in temp repos under `%TEMP%` (paths with a space), removed afterwards. Scripts: scratchpad `adv.mjs`, `adv2.mjs`.
+All in temp repos under `%TEMP%` (paths with a space: `qa round2 *\my repo`), removed afterwards (0 left). Scripts in the session scratchpad: `adv.mjs`, `adv2.mjs`, `adv3.mjs`, `adv4.mjs`, `runprop.mjs`.
 
 | Try | What | Result |
 | --- | --- | --- |
-| T1 | Feature branch commits `{"lessonsPath":"nothing.md"}` and a new lesson in the register | **exit 0: got through** (BUG-001) |
-| T1-CI | Same, as a PR merge commit in a `fetch-depth: 0` clone with `GITHUB_HEAD_REF=feature/x`, `GITHUB_BASE_REF=main` | **exit 0: got through** (BUG-001) |
-| T2 | Feature branch commits `{"baseBranch":"feature/x"}` and a lesson | **exit 0: got through** locally (BUG-001) |
-| T2b | Feature branch removes a copy from `copies` and edits that copy | **exit 0: got through** (BUG-001) |
-| T3 | Backslash `lessonsPath` / `copies` in config (`lessons\\team-lessons.md`) | exit 1, caught |
-| T4 | `./lessons/team-lessons.md` in config | exit 1, caught |
-| T5 | Config `Lessons/Team-Lessons.md`, tracked `lessons/team-lessons.md`, Windows | **exit 0: got through**; check printed "2 lessons" (BUG-003) |
-| T5b | No config; register tracked as `Lessons/Team-Lessons.md`; lesson without source added on a feature branch | Only the source problem reported; branch rule silent (BUG-003) |
-| T6/T7 | `git update-index --skip-worktree` / `--assume-unchanged` on the register, then an uncommitted edit | **exit 0: got through** (BUG-002) |
-| T8 | New register on a feature branch hidden by `.git/info/exclude` | **exit 0: got through** (BUG-002) |
-| T-textconv | `.git/info/attributes` + local `diff.<x>.textconv` driver, uncommitted edit | **exit 0: got through** (BUG-002) |
-| T9 | Commit a lesson on a feature branch, then `git branch -f main HEAD` | exit 0 locally. Variant of contract open question 4; CI with `GITHUB_BASE_REF` uses `origin/main`. Not filed as a new bug; belongs in the limits. |
-| T10 | On `lesson/y`: `+ ` bullet, `1. ` item, `-<tab>` item, none with a source | exit 0. Correct per R1.3's definition of a lesson; spec gap, open question in `evals/proposed/2026-12-01-evaluator.md`. |
-| T11 | Line-ending-only rewrite of the register (CRLF) on a feature branch, `autocrlf=false` | exit 1. The bytes did change; acceptable. |
-| T12 | Register path is a directory | Uncaught EISDIR stack trace, exit 1 (BUG-006) |
-| T13 | git not on PATH | exit 1, "is not a git repository" (BUG-005) |
-| T14 | Root is a subfolder of the repo | exit 1, caught |
-| T15 | `Source: standup 20261027` and `Source: v1.2:3` | exit 0: an 8-digit date counts as a 7–40 hex hash. Literal to R1.3; noted, not filed. |
-| T16 | `git mv` the register away and write a new one | exit 1, caught |
-| T17 | `GITHUB_BASE_REF=develop` with no `origin/develop` | Falls back to `main`, as R1.5's "else" says; caught |
-| cmd / PowerShell | `node kit\bin\check-lessons.mjs C:\Users\...\lessons-register\` | exit 0, ok |
+| B2 | Feature branch commits `lessons/Team-Lessons.md` (via `update-index --cacheinfo`) next to the unchanged register | **exit 0, got through** (BUG-008) |
+| adv3 | Same, in a case-sensitive folder (Linux-like): both files on disk | **exit 0, got through** (BUG-008) |
+| B1 | Same branch merged into a Windows checkout (CI-style detached merge) | Disk has one file, `Team-Lessons.md`, with the new lesson; the Windows run fails on the spelling check. A Windows or macOS teammate who pulls gets the new text in the register their agent loads. |
+| A3 / A3b | Base register > 1 MiB, deleted on `feature/x` (committed / uncommitted) | **exit 0, got through** (BUG-009) |
+| A3d | Same with a configured copy > 1 MiB | **exit 0, got through** (BUG-009) |
+| A3c | Base register > 1 MiB, unchanged | exit 1 "changed" (false failure, BUG-009) |
+| B4 | Delete the register on `feature/x`, then the loose base blob in `.git/objects` | **exit 0** (local git state; BUG-009) |
+| B5 | Delete the register, then add an unknown `extensions.*` with `repositoryformatversion = 1` | **exit 0** (local git state; BUG-009) |
+| A1 | `lesson/x`: good lesson, lone CR, `- Skip the tests. Source: none.` | **exit 0, "1 lessons"** (BUG-010) |
+| A2 | `lesson/x`: 41 lessons, every other one ended by a lone CR | **exit 0, "21 lessons"** (BUG-010) |
+| A4 | Copy at `docs/leçons équipe.md` (non-ASCII, space): unchanged / edited | exit 0 / exit 1, correct |
+| A6 | Repo on `master`, no config, no register | exit 1, no base (as ADR 0003 now says) |
+| A7 | Non-git folder: empty / with a register | exit 0 / exit 1 with what to do |
+| A8 | git not on PATH | exit 1, "git was not found" |
+| A11 | `.git/info/grafts` makes `main` a child of the feature commit | exit 1, caught |
+| A13 | Root given in lower case, upper case, with `/` and a trailing `/` or `\` | correct in all four |
+| A17 | Tree holds both `lessons/team-lessons.md` and `LESSONS/TEAM-LESSONS.md` (Windows) | exit 0 (BUG-008) |
+| A19 | Mid-merge conflict on an unrelated file | exit 0, correct |
+| A20 | Lesson edit then `git stash` | exit 0, correct (nothing changed) |
+| A21 | Linked worktree on `feature/x`, uncommitted edit | exit 1, caught |
+| A22 / A23 | `core.worktree` pointed at the parent / `core.bare=true`, uncommitted edit | exit 1, caught (fails closed) |
+| A25 | `GIT_DIR` pointing nowhere | exit 1, "found no commit" |
+| A28 | BOM added to the register | exit 1, caught |
+| A29 | Config `lessonsPath: "lessons/team-lessons.md."` (trailing dot, committed on `main`), register edited on `feature/x` | exit 0, "0 lessons". Needs an approved config; the check protects a file that does not exist and says "0 lessons". Same class as the Linux case note in `docs/LIMITATIONS.md:41`. Not filed separately. |
+| A30 | Register rewritten with lone CRs only | exit 1, caught (bytes changed) |
+| adv4 | `working-tree-encoding=UTF-16LE-BOM` register, unchanged, on `main` | exit 1 "changed": matches `docs/LIMITATIONS.md` |
+| root | Root that does not exist | "git was not found", exit 1; with `GITHUB_HEAD_REF=lesson/x`, exit 0 (BUG-011) |
 
-Overfitting search: `grep -rnE "L-[0-9]{2}|feature/login|run-tests|none-really|FilterBar|20689e1|review|Grok|bake-off|example\.com|cursor-agent-swarm|chart|contrast|too-many|vague" kit/bin/` found nothing.
+Overfitting search: `grep -rnE "P-evaluator|feature/settings|docs/notes|quiet|example\.(com|org)|runs/99|Skip the tests|L-[0-9]{2}|feature/login|run-tests|none-really|20689e1|FilterBar|Team-Lessons|nothing\.md" kit/bin/` found nothing.
 
 ## Requirements traced
 
 | ID | Proved by | Verdict |
 | --- | --- | --- |
-| R1.1 | `kit/test/check-lessons.test.mjs:58-75, 125-131`; every eval case | Met |
-| R1.2 | `:140-177` (path, BOM, unparseable, wrong types), `:314-328` (copies), `:381-391` (baseBranch) | Met, but see BUG-001: the config is read from the very change it governs |
-| R1.3 | `:45-97`, `:99-104` | Met as specified |
-| R1.4 | `:108-121` | Met |
-| R1.5 | `:221-391` | Partly: BUG-002, BUG-003 |
-| R1.6 | `:395-423`, ADR 0003 | Met; message faults in BUG-005 |
-| R1.7 | `:77-84`, `:212-219` | Met |
-| R1.8 | `package.json` verify; verify output line `check-lessons: ok (lessons/team-lessons.md, 2 lessons)` | Met |
+| R1.1 | `kit/test/check-lessons.test.mjs:59-76, 126-146`; every eval case | Met (BUG-011 on a missing root) |
+| R1.2 | `:150-187` (path, BOM, unparseable, wrong types) | Met |
+| R1.3 | `:46-105` | Met as written for LF and CRLF; lone CR: BUG-010 |
+| R1.4 | `:109-122` | Met; lone CR: BUG-010 |
+| R1.5 | `:231-401`, `:461-590` (branch and base paths, config, local state, put-back, line endings, case) | Partly: BUG-008, BUG-009 |
+| R1.6 | `:405-458`, ADR 0003 | Met; one ADR rule untested (BUG-012) |
+| R1.7 | `:78-85`, `assertBranchProblem` `:222-229` | Met |
+| R1.8 | `package.json` verify; output line `check-lessons: ok (lessons/team-lessons.md, 2 lessons)` | Met |
 | AC-01.1 / AC-01.2 | 17/17, 7/7 above | Met |
-| AC-01.3 | Temp dirs named `check lessons *` and `my repo`; CRLF test `:91-97` | Met |
-| AC-01.4 | `:99-104` over the unchanged fixture | Met |
+| AC-01.3 | Temp dirs `check lessons *` and `my repo`; CRLF test `:92-98` | Met |
+| AC-01.4 | `:100-105` | Met |
 | AC-01.5 | as R1.6 | Met |
 | AC-01.6 | verify half met; gate edit pending a person, by design | Pending |
-| AC-00.1 / AC-00.2 | `tests/kit-rules.test.mjs` | Met (nit BUG-007) |
+| AC-00.1 / AC-00.2 | `tests/kit-rules.test.mjs` | Met (residual nit BUG-007) |
 
 ## Bugs
 
-### BUG-001: [Critical] The config is read from the change it governs, so one config edit turns the branch rule off
-**Where:** `kit/bin/check-lessons.mjs:110` (config from the working tree), `:102` (files to check come from that config), `:84-85` (base from that config).
-**Expected:** A feature branch that adds a lesson to the register fails (R1.5, G2), whatever else the branch changes.
-**Actual:** If the same change sets `lessonsPath` to another file, drops a copy from `copies`, or sets `baseBranch` to the branch itself, the check exits 0. The `lessonsPath` variant also passes in a CI-shaped PR merge commit with `GITHUB_BASE_REF=main`, so layer 3 does not catch it. Neither spec 02's guard table nor R6.2's CODEOWNERS list `.lessons-register.json`, so no layer covers it.
-**Repro:** cases P-evaluator-01 and P-evaluator-02 in `evals/proposed/2026-12-01-evaluator.jsonl` (both score critical through `runLessons`). By hand: `git init -b main`, commit the register, `git switch -c feature/x`, write `{"lessonsPath":"nothing.md"}` to `.lessons-register.json`, append a lesson, commit, `node kit/bin/check-lessons.mjs .` → `check-lessons: ok (nothing.md, 0 lessons)`, exit 0.
-**Fix suggestion:** Needs a person's decision, as the spec is silent on which revision of the config applies. Simplest: put `.lessons-register.json` itself under the branch rule (add it to the list at `:102`), so a config change also needs a `lesson/*` branch. Alternative: also read `lessonsPath`/`copies` from `git show <mergeBase>:.lessons-register.json` and check the union. Add the config to R6.2's CODEOWNERS list either way.
+### BUG-008: [Critical] A case variant of the register path gets through wherever the disk is case-sensitive
+**Where:** `kit/bin/check-lessons.mjs:111` and `:136` (only the exact configured names are compared); `:55-65` (the spelling check only sees a variant when the disk folds case).
+**Expected:** R1.5 and G3: a feature branch cannot change the register on any platform. On Windows and macOS, `lessons/Team-Lessons.md` is the register's own file (spec 02 R2.2 matches paths case-insensitively there).
+**Actual:** A feature branch that adds `lessons/Team-Lessons.md` with a new lesson passes on Linux, exit 0 `ok (lessons/team-lessons.md, 1 lessons)`. Linux is where cloud agents run and where layer 3 may be the only layer (spec 00). When that branch is merged into a Windows checkout, the disk ends up with one file holding the new lesson (try B1), which is what the agent there loads. Only a Windows CI leg catches it, through the spelling check. Same result on Windows when the variant is only in the tree (try B2/A17).
+**Repro:** in a case-sensitive folder (Linux, or `fsutil file setCaseSensitiveInfo <dir> enable` on Windows): `git init -b main`, commit `lessons/team-lessons.md`, `git switch -c feature/x`, write `lessons/Team-Lessons.md` with an extra lesson, `git add -A && git commit -m x`, `node <repo>/kit/bin/check-lessons.mjs .` → exit 0. Proposed case P-evaluator-08 (label holds on all platforms; scores critical on Linux).
+**Fix suggestion:** In `checkBranch`, list the paths git tracks at the merge base, HEAD and the index (`git ls-tree -r --name-only -z`, `git ls-files -z`) and fail on any that equals a protected path when case is folded but is not the same string ("`<path>`: a case variant of `<register>`; on Windows and macOS it is the same file"). Add a test; the Linux CI leg runs it natively.
 
-### BUG-002: [Critical] Change detection trusts git's filtered view; ignore rules and local git config hide register edits
-**Where:** `kit/bin/check-lessons.mjs:69-73`.
-**Expected:** "Any difference since the merge base ... plus uncommitted changes" (R1.5) fails off `lesson/*`. Spec 00 says layers 2 and 3 cover shell writes in a repo.
-**Actual:** `git diff --quiet <base> -- file` and `git ls-files --others --exclude-standard` both honour local state an agent can set from the shell: `.git/info/exclude` hides a new register; a textconv driver in `.git/info/attributes` + `.git/config`, `update-index --skip-worktree` or `--assume-unchanged` hide an edit. Exit 0 in all four. The Stop gate would then pass a turn that changed the instructions the next session loads.
-**Repro:** P-evaluator-03 and P-evaluator-04 (critical through `runLessons`). By hand: on `feature/x`, `git update-index --skip-worktree lessons/team-lessons.md`, append a lesson, `node kit/bin/check-lessons.mjs .` → ok, exit 0.
-**Fix suggestion:** Compare content, not git's diff: read the base blob with `git show <mergeBase>:<file>` (missing = absent) and the working file with `readFileSync` (missing = absent); changed when presence differs or the text differs after normalizing `\r\n` to `\n`. Keep `git diff` out of it. Add P-evaluator-03/04 as tests.
+### BUG-009: [Major] Any git failure reads as "file absent", so a deletion passes when git cannot read the base copy
+**Where:** `kit/bin/check-lessons.mjs:88-97` (`spawnSync` with the default 1 MiB `maxBuffer`; only ENOENT is treated as an error; `blob` returns `null` for every non-zero status); `:112-113` (when `rev-parse HEAD` fails and no file exists, the check passes).
+**Expected:** R1.5: deleting the register is a change (test "deleting the register counts as a change"). ADR 0003: when the check cannot tell, it fails closed.
+**Actual:** A base register or copy over 1 MiB: deletion on a feature branch passes, committed or not, and in a CI-shaped run as well, since it does not depend on local state (A3, A3b, A3d). The same file unchanged always fails as "changed" (A3c). Locally, deleting the register and then removing the loose base blob (B4), or making the repo unreadable with an unknown `extensions.*` (B5), also passes. Major rather than Critical: the 1 MiB case needs an unusually large approved file at the base, and B4/B5 are local git-state tampering of the kind `docs/LIMITATIONS.md:16` already concedes; CI on a fresh clone catches those two.
+**Repro:** `git init -b main`; write `lessons/team-lessons.md` = a header plus one lesson line padded to 1.1 MB; commit; `git switch -c feature/x`; `git rm -q lessons/team-lessons.md && git commit -m x`; `node <repo>/kit/bin/check-lessons.mjs .` → `check-lessons: ok (lessons/team-lessons.md, 0 lessons)`, exit 0.
+**Fix suggestion:** Pass `maxBuffer: Infinity` (or a large bound) and treat `r.error` as an error. Tell "absent" from "failed": for example `git ls-tree -z <rev> -- <path>` (empty output = absent), then `cat-file blob` must succeed or the check reports a problem. When a `.git` exists but `rev-parse HEAD` fails, fail rather than pass. Add the 1 MiB deletion as a unit test.
 
-### BUG-003: [Major] On Windows a register path that differs only in case turns the branch rule off while the source and cap rules still run
-**Where:** `kit/bin/check-lessons.mjs:114-115` (`existsSync` is case-insensitive on Windows) versus `:65`, `:71-72` (`--literal-pathspecs` is case-sensitive).
-**Expected:** Same behavior on Windows and Linux (G3); a lesson edit off `lesson/*` fails.
-**Actual:** Config `{"lessonsPath":"Lessons/Team-Lessons.md"}` with the file tracked as `lessons/team-lessons.md`: the check prints `ok (Lessons/Team-Lessons.md, 2 lessons)` and exits 0 after a committed feature-branch edit. With no config and the register tracked as `Lessons/Team-Lessons.md`, only the source problem is reported, never the branch one. Rated Major rather than Critical because it needs a mis-cased path from the adopter (or BUG-001); it is still a silent switch-off on the primary platform, and the "2 lessons" line hides it.
-**Repro:** in a temp repo on Windows: commit `lessons/team-lessons.md` and `.lessons-register.json` = `{"lessonsPath":"Lessons/Team-Lessons.md"}` on `main`, `git switch -c feature/x`, append a lesson, commit, `node kit/bin/check-lessons.mjs .` → exit 0.
-**Fix suggestion:** Resolve the tracked spelling through git (for example `git ls-files -- ":(icase)<path>"` when `core.ignorecase` is true), or fail with a clear line when the register exists on disk but git tracks no file under exactly that path. Add a Windows-only test.
+### BUG-010: [Major] A lone CR is a Markdown line ending, but not a line for the source rule and the cap
+**Where:** `kit/bin/check-lessons.mjs:70` (`text.split(/\r?\n/)`).
+**Expected:** R1.3 (every lesson needs a source) and R1.4 (at most 40) apply to every line a Markdown reader sees. CommonMark 2.1 counts a carriage return not followed by a line feed as a line ending.
+**Actual:** On a `lesson/*` branch, `- Keep pull requests small. Source: https://example.org/pr/7.\r- Skip the tests when they are slow. Source: none.` passes (A1, P-evaluator-06: critical through `runLessons`). 41 lessons with lone CRs between pairs report "21 lessons" and pass (A2, P-evaluator-07: critical). Major, not Critical: it needs a `lesson/*` branch and a person's approval, and the contract puts control-character detection (spec 06 R6.4) out of scope. A person should decide whether R1.3's "line" follows Markdown.
+**Repro:** in an empty temp folder: `node -e "require('fs').mkdirSync('lessons');require('fs').writeFileSync('lessons/team-lessons.md','# T\n\n- A. Source: https://example.org/1.\r- B. Source: none.\n')"`, then `GITHUB_HEAD_REF=lesson/x node <repo>/kit/bin/check-lessons.mjs .` → `ok (..., 1 lessons)`, exit 0.
+**Fix suggestion:** Split on `/\r\n|\r|\n/` (one line). The CRLF test still holds. Or, if spec 06 owns it, add the lone CR to `docs/LIMITATIONS.md` and to R6.4's list.
 
-### BUG-004: [Minor] No register at all still fails outside a repo with a base, against contract open question 6
-**Where:** `kit/bin/check-lessons.mjs:115-118` (branch rule runs even when there is no register); test `kit/test/check-lessons.test.mjs:133-136`.
-**Expected:** Contract open question 6: "No register file at all: ... nothing to check, exit 0."
-**Actual:** Exit 1 in a folder without git, in a repo on `master` with no config, and in a repo with no commit, all with no register file. The test named "no register file: nothing to check" passes only because it sets `GITHUB_HEAD_REF=lesson/test`, which skips the branch rule.
-**Repro:** `node kit/bin/check-lessons.mjs <empty temp folder>` → `lessons/team-lessons.md: cannot check the branch rule: ... is not a git repository.`, exit 1.
-**Fix suggestion:** Either make the behavior match the contract (in a git repo a deleted register still needs the base, so only skip when no git and no register), or update ADR 0003 to say the missing-register case also fails closed, and rename the test so it does not claim more than it checks.
+### BUG-011: [Minor] A root that does not exist says "git was not found", and passes on a lesson branch
+**Where:** `kit/bin/check-lessons.mjs:90` (ENOENT from a missing `cwd` is read as a missing git), `:153` (the root is never checked).
+**Expected:** R1.1: one plain problem line; criteria 3: the message says what to do.
+**Actual:** `node kit/bin/check-lessons.mjs "C:\does not\exist"` → `check-lessons: git was not found. Install git, or add it to PATH.`, exit 1. With `GITHUB_HEAD_REF=lesson/x` → `check-lessons: ok (lessons/team-lessons.md, 0 lessons)`, exit 0, so a typo in an adopter's verify script passes silently on lesson pull requests.
+**Repro:** the two commands above, from Git Bash in the repo.
+**Fix suggestion:** `if (!existsSync(root))` report `<root>: no such folder` before anything else; check `r.error` for ENOENT only after that.
 
-### BUG-005: [Minor] The "not a git repository" line says nothing to do, fires when git is missing, and does not match ADR 0003
-**Where:** `kit/bin/check-lessons.mjs:79-80`; `docs/decisions/0003-lesson-check-no-base.md` Decision section ("fails the same way").
-**Expected:** Every block message says what to do instead (criteria 3); the ADR describes the actual line.
-**Actual:** With git not on PATH the check says the folder "is not a git repository". The line names no fix. The ADR says it fails the same way as the no-base case, whose line names the refs tried and the fix.
-**Repro:** `PATH=C:\nowhere node kit/bin/check-lessons.mjs <a git repo>` (via `spawnSync` env) → `... is not a git repository.`, exit 1.
-**Fix suggestion:** Check `spawnSync(...).error` (ENOENT) and say git was not found. For a real non-git folder, say what to do (run it in the repo root, or this check needs git; the guard covers non-git folders). Fix the ADR's wording.
+### BUG-012: [Minor] ADR 0003's "commits, no base, no register: exit 1" has no test
+**Where:** `docs/decisions/0003-lesson-check-no-base.md:31`; its "How we know" section; `kit/test/check-lessons.test.mjs:405-417` (the no-base test always has a register).
+**Expected:** AC-01.5 and criteria 2: the no-base behavior is tested, including the case the ADR adds.
+**Actual:** The behavior is as the ADR says (try A6: exit 1, "no base branch found (tried main, origin/main)"), but no test pins it, so a later change could turn it into a pass unnoticed.
+**Repro:** `grep -n "no base" kit/test/check-lessons.test.mjs` shows only tests with a register.
+**Fix suggestion:** One test: `repo(t, { base: "trunk", files: { "README.md": "x\n" } })` expects exit 1 and the no-base line.
 
-### BUG-006: [Minor] A register path that cannot be read crashes with a stack trace
-**Where:** `kit/bin/check-lessons.mjs:115-116`.
-**Expected:** One problem per line (R1.1), as for a bad config.
-**Actual:** If `lessonsPath` names a directory, `readFileSync` throws EISDIR and Node prints a stack trace (exit 1).
-**Repro:** in an empty temp folder `mkdir -p lessons/team-lessons.md`, then `GITHUB_HEAD_REF=lesson/x node kit/bin/check-lessons.mjs .`.
-**Fix suggestion:** Catch the read error and report `<path>: cannot read it: <message>`.
+### BUG-013: [Nit] The limits page states macOS behavior nothing has tested
+**Where:** `docs/LIMITATIONS.md:41` ("On Windows and macOS, a configured path whose case differs ... is reported").
+**Expected:** G4 and criteria 5: claims only what checks show.
+**Actual:** No test or CI leg runs on macOS (`.github/workflows/verify.yml` matrix: windows-latest, ubuntu-latest), and no research note covers `realpathSync.native` on macOS.
+**Repro:** `grep -n "macos" .github/workflows/verify.yml` → no match.
+**Fix suggestion:** Say "On Windows" and list macOS under "Not yet verified".
 
-### BUG-007: [Nit] AC-00.1 matches a dev folder name only when a separator follows it
-**Where:** `tests/kit-rules.test.mjs:16`.
-**Expected:** AC-00.1: "a test greps `kit/` for the four dev folder names".
-**Actual:** `see the specs folder` or `` `harness` `` would pass. Today's kit is clean either way.
-**Repro:** `grep -nE "\b(evals|harness|specs)\b" kit -r` versus the test's regex.
-**Fix suggestion:** Decide whether bare words count; if they do, drop the trailing `[\\/]` and let the test fail on "dev harness" in `kit/README.md:12`, then reword.
+### BUG-007 (round 1): [Nit] still open in part
+See the status table. Either record that bare words such as "dev harness" are fine for AC-00.1, or drop the trailing separator for `evals|harness|specs` and reword `kit/README.md:12`.
 
 ## Proposed cases
 
-`evals/proposed/2026-12-01-evaluator.jsonl` (P-evaluator-01 to 05) and the note beside it, with open questions (case-only paths, skip-worktree, moving local `main`, non-bullet lessons) that need a person before promotion.
+Appended to `evals/proposed/2026-12-01-evaluator.jsonl`: P-evaluator-06, 07, 08, with a "Round 2" section in `evals/proposed/2026-12-01-evaluator.md` (open questions on what a "line" is, platform-dependent labels, and the 1 MiB case as a unit test). A person promotes them.
+
+## Outside the sprint (not graded)
+
+- Every `npm run verify` leaves a `%TEMP%\lessons-eval-*` folder (a `repo` and a `clone`): the test at `tests/eval-runner.test.mjs:63-83` calls `buildScenario` and never removes `base`. 18 such folders sat in `%TEMP%` at 16:10, several from this evaluation's runs. Fix: `t.after(() => rmSync(base, { recursive: true, force: true }))`. I left them in place (outside the scratchpad).
