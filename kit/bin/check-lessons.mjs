@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Lesson check. Fails when the lessons register or one of its copies changes
-// off a lesson/* branch (committed or not), when a lesson has no source a
+// Lesson check. Fails when the lessons register, one of its copies or the config
+// changes off a lesson/* branch (committed or not), when a lesson has no source a
 // teammate can open, or when the register holds more than 40 lessons.
 //
 // Usage: node check-lessons.mjs [root]
@@ -8,22 +8,33 @@
 // Optional config at <root>/.lessons-register.json: lessonsPath, copies, baseBranch.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { join, normalize, relative, resolve } from "node:path";
 
 const CONFIG = ".lessons-register.json";
 const CAP = 40;
 const LESSON = /^\s*[-*] /;
 const SOURCE = "Source:";
 const SOURCE_FORMS = [/https?:\/\/\w/i, /\b[0-9a-f]{7,40}\b/i, /[\w./\\-]*[./\\][\w./\\-]*:\d+/];
+const RULE = "This file changes only on a lesson/* branch: propose lessons through the propose-lesson skill, and a person approves the pull request.";
+
+function read(root, file, encoding = "utf8") {
+  const path = join(root, file);
+  if (!existsSync(path)) return null;
+  try {
+    return readFileSync(path, encoding);
+  } catch (error) {
+    throw new Error(`${file}: cannot read it (${error.code ?? error.message}).`);
+  }
+}
 
 function loadConfig(root) {
   const config = { lessonsPath: "lessons/team-lessons.md", copies: [], baseBranch: "main" };
-  const file = join(root, CONFIG);
-  if (!existsSync(file)) return config;
+  const json = read(root, CONFIG);
+  if (json === null) return config;
   let raw;
   try {
-    raw = JSON.parse(readFileSync(file, "utf8").replace(/^﻿/, ""));
+    raw = JSON.parse(json.replace(/^﻿/, ""));
   } catch (error) {
     throw new Error(`${CONFIG}: cannot parse it as JSON: ${error.message}`);
   }
@@ -39,6 +50,18 @@ function loadConfig(root) {
     throw new Error(`${CONFIG}: expected an object where lessonsPath and baseBranch are non-empty strings and copies is a list of paths.`);
   }
   return { ...config, ...raw };
+}
+
+// Where the disk ignores case, git does not: a configured name must be the file's own.
+function checkSpelling(root, files) {
+  return files
+    .filter((file) => existsSync(join(root, file)))
+    .flatMap((file) => {
+      const actual = relative(realpathSync.native(root), realpathSync.native(join(root, file)));
+      const expected = normalize(file);
+      if (actual === expected || actual.toLowerCase() !== expected.toLowerCase()) return [];
+      return [`${file}: the file on disk is named ${actual.replaceAll("\\", "/")}. Use that exact name in ${CONFIG}, or rename the file: git compares names case by case.`];
+    });
 }
 
 function checkRegister(text, path) {
@@ -61,23 +84,34 @@ function checkRegister(text, path) {
   return { problems, count };
 }
 
-function git(root, args) {
-  const r = spawnSync("git", ["--literal-pathspecs", ...args], { cwd: root, encoding: "utf8" });
-  return { status: r.status, out: (r.stdout ?? "").trim() };
+// Replace refs could swap the contents git reports, so they are switched off.
+function git(root, args, encoding = "utf8") {
+  const r = spawnSync("git", ["--no-replace-objects", ...args], { cwd: root, encoding });
+  if (r.error?.code === "ENOENT") throw new Error("check-lessons: git was not found. Install git, or add it to PATH.");
+  return { status: r.status, out: r.stdout ?? "" };
 }
 
+function blob(root, rev, file) {
+  const r = git(root, ["cat-file", "blob", `${rev}:./${normalize(file).replaceAll("\\", "/")}`], "latin1");
+  return r.status === 0 ? r.out : null;
+}
+
+// Compare contents, not git's diff: ignore rules, index flags and diff drivers
+// are local state that could hide an edit. Line endings do not count.
 function changed(root, mergeBase, file) {
-  return (
-    git(root, ["diff", "--quiet", mergeBase, "--", file]).status !== 0 ||
-    git(root, ["ls-files", "--others", "--exclude-standard", "--", file]).out !== ""
-  );
+  const text = (version) => (version === null ? null : version.replaceAll("\r\n", "\n"));
+  const base = text(blob(root, mergeBase, file));
+  const versions = [blob(root, "HEAD", file), blob(root, "", file), read(root, file, "latin1")];
+  return versions.some((version) => text(version) !== base);
 }
 
 function checkBranch(root, config, env) {
-  const branch = env.GITHUB_HEAD_REF || git(root, ["branch", "--show-current"]).out;
+  const branch = env.GITHUB_HEAD_REF || git(root, ["branch", "--show-current"]).out.trim();
   if (branch.startsWith("lesson/")) return [];
-  if (git(root, ["rev-parse", "--is-inside-work-tree"]).status !== 0) {
-    return [`${config.lessonsPath}: cannot check the branch rule: ${root} is not a git repository.`];
+  const files = [CONFIG, config.lessonsPath, ...config.copies];
+  if (git(root, ["rev-parse", "--verify", "-q", "HEAD"]).status !== 0) {
+    if (!files.some((file) => existsSync(join(root, file)))) return [];
+    return [`${config.lessonsPath}: cannot check the branch rule: found no commit in ${root}. Run the check inside a git repository that has at least one commit.`];
   }
   const bases = [
     ...(env.GITHUB_BASE_REF ? [`remotes/origin/${env.GITHUB_BASE_REF}`] : []),
@@ -88,7 +122,7 @@ function checkBranch(root, config, env) {
   for (const base of bases) {
     const r = git(root, ["merge-base", "HEAD", `refs/${base}`]);
     if (r.status === 0) {
-      mergeBase = r.out;
+      mergeBase = r.out.trim();
       break;
     }
   }
@@ -99,24 +133,21 @@ function checkBranch(root, config, env) {
     ];
   }
   const where = branch ? `branch "${branch}"` : "a detached HEAD";
-  return [config.lessonsPath, ...config.copies]
-    .filter((file) => changed(root, mergeBase, file))
-    .map((file) => `${file}: changed on ${where}. Lesson edits go on a lesson/* branch, through the propose-lesson skill and a pull request a person approves.`);
+  return files.filter((file) => changed(root, mergeBase, file)).map((file) => `${file}: changed on ${where}. ${RULE}`);
 }
 
 function run(root, env) {
-  let config;
   try {
-    config = loadConfig(root);
+    const config = loadConfig(root);
+    const spelling = checkSpelling(root, [CONFIG, config.lessonsPath, ...config.copies]);
+    if (spelling.length > 0) return { problems: spelling };
+    const text = read(root, config.lessonsPath);
+    const { problems, count } = text === null ? { problems: [], count: 0 } : checkRegister(text, config.lessonsPath);
+    problems.push(...checkBranch(root, config, env));
+    return { problems, config, count };
   } catch (error) {
     return { problems: [error.message] };
   }
-  const register = join(root, config.lessonsPath);
-  const { problems, count } = existsSync(register)
-    ? checkRegister(readFileSync(register, "utf8"), config.lessonsPath)
-    : { problems: [], count: 0 };
-  problems.push(...checkBranch(root, config, env));
-  return { problems, config, count };
 }
 
 const { problems, config, count } = run(resolve(process.argv[2] ?? "."), process.env);

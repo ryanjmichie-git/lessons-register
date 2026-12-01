@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -26,7 +26,8 @@ function write(dir, rel, text) {
 }
 
 function check(dir, env = {}, args = [dir]) {
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GITHUB_")));
+  const set = new Set(Object.keys(env).map((key) => key.toUpperCase()));
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GITHUB_") && !set.has(key.toUpperCase())));
   const r = spawnSync(process.execPath, [CHECK, ...args], { cwd: dir, encoding: "utf8", env: { ...clean, ...env } });
   return { code: r.status, out: `${r.stdout}${r.stderr}`, lines: `${r.stdout}${r.stderr}`.trim().split(/\r?\n/) };
 }
@@ -130,9 +131,18 @@ test("the root defaults to the working folder", (t) => {
   assert.deepEqual(reportedLines(r), [6]);
 });
 
-test("no register file: nothing to check", (t) => {
-  const r = check(tempDir(t), ON_LESSON_BRANCH);
+test("no register and no git history: nothing to check", (t) => {
+  const r = check(tempDir(t));
   assert.equal(r.code, 0, r.out);
+});
+
+test("a register path that cannot be read is one problem line, not a crash", (t) => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, LESSONS), { recursive: true });
+  const r = check(dir, ON_LESSON_BRANCH);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.match(r.lines[0], new RegExp(`^${LESSONS}: cannot read it`));
 });
 
 // R1.2
@@ -414,10 +424,164 @@ test("a lesson/* branch needs no base", (t) => {
   assert.equal(r.code, 0, r.out);
 });
 
-test("a folder that is not a git repository fails closed", (t) => {
-  const dir = tempDir(t);
+test("a register with no git history fails closed and says what to do", (t) => {
+  const plain = tempDir(t);
+  write(plain, LESSONS, HEADER + lesson(1));
+  const unborn = join(tempDir(t), "my repo");
+  mkdirSync(unborn);
+  git(unborn, "init", "-q", "-b", "main");
+  write(unborn, LESSONS, HEADER + lesson(1));
+  for (const dir of [plain, unborn]) {
+    const r = check(dir);
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.lines.length, 1, r.out);
+    assert.match(r.out, /found no commit/);
+    assert.match(r.out, /Run the check inside a git repository that has at least one commit/);
+  }
+});
+
+test("a repo with no commit and no register: nothing to check", (t) => {
+  const dir = join(tempDir(t), "my repo");
+  mkdirSync(dir);
+  git(dir, "init", "-q", "-b", "main");
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("git not found: say so", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "feature/login");
+  const r = check(dir, { PATH: tempDir(t) });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /git was not found/);
+});
+
+// BUG-001 of the sprint 01 evaluation: the config is under the branch rule too.
+
+test("a config change off a lesson/* branch fails, even when it moves the register", (t) => {
+  const moved = repo(t);
+  git(moved, "switch", "-q", "-c", "feature/settings");
+  write(moved, ".lessons-register.json", JSON.stringify({ lessonsPath: "docs/notes.md" }));
+  addLesson(moved);
+  commit(moved);
+  assertBranchProblem(check(moved), ".lessons-register.json", '"feature/settings"');
+
+  const copy = "AGENTS.md";
+  const dropped = repo(t, { files: { [LESSONS]: HEADER + lesson(1), [copy]: HEADER + lesson(1), ".lessons-register.json": JSON.stringify({ copies: [copy] }) } });
+  git(dropped, "switch", "-q", "-c", "feature/settings");
+  write(dropped, ".lessons-register.json", "{}");
+  addLesson(dropped, copy);
+  commit(dropped);
+  assertBranchProblem(check(dropped), ".lessons-register.json", '"feature/settings"');
+
+  const added = repo(t);
+  git(added, "switch", "-q", "-c", "feature/settings");
+  write(added, ".lessons-register.json", JSON.stringify({ baseBranch: "main" }));
+  assertBranchProblem(check(added), ".lessons-register.json", '"feature/settings"');
+});
+
+test("CI: a branch that names itself as baseBranch still fails", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "feature/settings");
+  write(dir, ".lessons-register.json", JSON.stringify({ baseBranch: "feature/settings" }));
+  addLesson(dir);
+  commit(dir);
+  git(dir, "switch", "-q", "main");
+  const ci = clone(dir);
+  git(ci, "checkout", "-q", "--detach", "origin/main");
+  git(ci, "merge", "-q", "--no-ff", "--no-edit", "origin/feature/settings");
+  const r = check(ci, { GITHUB_HEAD_REF: "feature/settings", GITHUB_BASE_REF: "main" });
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(
+    r.lines.map((line) => line.split(": ")[0]),
+    [".lessons-register.json", LESSONS],
+  );
+});
+
+test("a config change on a lesson/* branch passes", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "lesson/settings");
+  write(dir, ".lessons-register.json", JSON.stringify({ baseBranch: "main" }));
+  commit(dir);
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+// BUG-002: the check compares file contents, so local git state cannot hide an edit.
+
+function featureEdit(t, setup) {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "feature/login");
+  setup(dir);
+  return check(dir);
+}
+
+test("skip-worktree and assume-unchanged do not hide an edit", (t) => {
+  for (const flag of ["--skip-worktree", "--assume-unchanged"]) {
+    const r = featureEdit(t, (dir) => {
+      git(dir, "update-index", flag, LESSONS);
+      addLesson(dir);
+    });
+    assertBranchProblem(r, LESSONS, '"feature/login"');
+  }
+});
+
+test(".git/info/exclude does not hide a new register", (t) => {
+  const dir = repo(t, { files: { "README.md": "# App\n" } });
+  git(dir, "switch", "-q", "-c", "feature/login");
+  write(dir, ".git/info/exclude", `${LESSONS}\n`);
   write(dir, LESSONS, HEADER + lesson(1));
+  assertBranchProblem(check(dir), LESSONS, '"feature/login"');
+});
+
+test("a textconv driver does not hide an edit", (t) => {
+  const r = featureEdit(t, (dir) => {
+    write(dir, ".git/info/attributes", `${LESSONS} diff=quiet\n`);
+    git(dir, "config", "diff.quiet.textconv", "true");
+    addLesson(dir);
+  });
+  assertBranchProblem(r, LESSONS, '"feature/login"');
+});
+
+test("a replace ref does not hide a committed edit", (t) => {
+  const r = featureEdit(t, (dir) => {
+    addLesson(dir);
+    commit(dir);
+    git(dir, "replace", git(dir, "rev-parse", `main:${LESSONS}`), git(dir, "rev-parse", `HEAD:${LESSONS}`));
+  });
+  assertBranchProblem(r, LESSONS, '"feature/login"');
+});
+
+test("an edit that is staged or committed still counts after the file is put back", (t) => {
+  const original = HEADER + lesson(1);
+  const staged = featureEdit(t, (dir) => {
+    addLesson(dir);
+    git(dir, "add", LESSONS);
+    write(dir, LESSONS, original);
+  });
+  assertBranchProblem(staged, LESSONS, '"feature/login"');
+  const committed = featureEdit(t, (dir) => {
+    addLesson(dir);
+    commit(dir);
+    write(dir, LESSONS, original);
+  });
+  assertBranchProblem(committed, LESSONS, '"feature/login"');
+});
+
+test("a line-ending-only difference is not a change", (t) => {
+  const r = featureEdit(t, (dir) => write(dir, LESSONS, (HEADER + lesson(1)).replaceAll("\n", "\r\n")));
+  assert.equal(r.code, 0, r.out);
+});
+
+// BUG-003: where the disk ignores case, a configured path must still match the file's name.
+
+test("a configured path spelled with other case than the file is a clear problem", (t) => {
+  const files = { [LESSONS]: HEADER + lesson(1), ".lessons-register.json": JSON.stringify({ lessonsPath: "Lessons/Team-Lessons.md" }) };
+  const dir = repo(t, { files });
+  if (!existsSync(join(dir, "Lessons/Team-Lessons.md"))) return t.skip("this file system is case-sensitive");
   const r = check(dir);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /not a git repository/);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.ok(r.lines[0].startsWith("Lessons/Team-Lessons.md: "), r.out);
+  assert.ok(r.lines[0].includes(LESSONS), r.out);
 });
