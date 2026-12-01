@@ -7,7 +7,8 @@
 // - Deny edits to any evals/**/holdout.jsonl. The holdout split is sealed, like
 //   the evaluation code in Karpathy's autoresearch: the agent that builds the kit
 //   must not shape the test it is graded on. (A permission deny rule covers this
-//   too; the hook repeats it so the reason the agent sees says why.)
+//   too, and it answers first with a generic message. This branch is the backstop
+//   if that rule is ever removed.)
 //
 // Everything else returns no decision, so the normal permission flow applies.
 // The kit's own guard (specs/02-guard-hook.md) is the full version of this idea.
