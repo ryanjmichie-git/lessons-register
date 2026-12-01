@@ -1,0 +1,51 @@
+# 0003 — The lesson check fails closed when it finds no base
+
+Date: 2026-12-01. Status: accepted.
+
+## Context
+
+R1.5 compares the register and its copies with their merge base against a base
+branch: `origin/$GITHUB_BASE_REF` if set, else the configured `baseBranch` (default
+`main`), else `origin/<baseBranch>`. R1.6 asks what the check does when none of these
+exists. That happens:
+
+- in CI with the default `fetch-depth: 1`. actions/checkout fetches one commit, and
+  its docs do not promise any `origin/` ref (`docs/research/github-actions-refs.md`,
+  sections 3 and 4);
+- in a repo whose base branch is not `main` and that has no config;
+- in a repo with no commit yet;
+- in a folder that is not a git repository. The spec does not cover this case; it
+  is decided here.
+
+## Decision
+
+When no base is found, the check exits 1 with one line. The line names the refs it
+tried and how to fix it: fetch the base branch, set `baseBranch` in
+`.lessons-register.json`, or set `fetch-depth: 0` in CI. A folder that is not a git
+repository fails the same way. On a `lesson/*` branch the branch rule allows the
+change, so the check does not look for a base.
+
+## Why
+
+For an agent that runs in the cloud, CI may be the only layer that runs (spec 00,
+layer 3). If the check failed open, a shallow CI checkout would pass every register
+change, and nobody would see that the branch rule had been switched off. Failing
+closed is fixed with one config line, and the message names it.
+
+What we give up: a repo whose base branch is `master` or `trunk` fails until it sets
+`baseBranch`, and a folder without git cannot use the check.
+
+## Alternatives considered
+
+- Fail open with a warning: nobody reads warnings in CI logs, so the rule would stop
+  without notice.
+- Check only uncommitted changes when there is no base: that is the original check's
+  gap (spec 01, Background). Committed edits would pass.
+- Fetch the base branch from inside the check: the check would need the network,
+  sometimes credentials, and it would change the repo it checks.
+
+## How we know
+
+`kit/test/check-lessons.test.mjs`: "no base branch found: fail closed, name the bases
+tried and how to fix it", "a lesson/* branch needs no base" and "a folder that is not
+a git repository fails closed".
