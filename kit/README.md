@@ -8,6 +8,5 @@ test/       *.test.mjs for everything in bin/
 templates/  claude/, cursor/, github/, lessons/ — files an adopter copies
 ```
 
-Empty until the sprints in `specs/00-product.md` build it. Nothing here may import
-or mention the dev harness (`scripts/dev/`, `evals/`, `harness/`, `specs/`); see
-`docs/decisions/0001-kit-in-a-subfolder.md`.
+Built one sprint at a time, in the order the product spec sets. Nothing here may
+import or mention the repo's dev harness; see `docs/decisions/0001-kit-in-a-subfolder.md`.
