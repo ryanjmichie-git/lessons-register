@@ -72,6 +72,7 @@ function checkSpelling(root, files) {
 }
 
 function checkRegister(text, path) {
+  if (/[\0�]/.test(text)) return { problems: [`${path}: not UTF-8 text. Save it as UTF-8.`], count: 0 };
   const problems = [];
   let count = 0;
   text.split(/\r\n|\r|\n/).forEach((line, index) => {

@@ -738,3 +738,16 @@ test("BUG-019: a branch with no commit yet fails in a repo that has commits, eve
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /found no commit/);
 });
+
+test("BUG-020: a register that is not UTF-8 text fails with one line", (t) => {
+  const utf16 = Buffer.from(`﻿${HEADER}${lesson(1)}- Skip the tests. Source: none.\n`, "utf16le");
+  const latin1 = Buffer.from(`${HEADER}- Café rule. Source: https://example.com/1.\n`, "latin1");
+  for (const bytes of [utf16, latin1]) {
+    const dir = tempDir(t);
+    write(dir, LESSONS, bytes);
+    const r = check(dir, ON_LESSON_BRANCH);
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.lines.length, 1, r.out);
+    assert.match(r.lines[0], new RegExp(`^${LESSONS}: not UTF-8`));
+  }
+});
