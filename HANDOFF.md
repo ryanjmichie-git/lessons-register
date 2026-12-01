@@ -1,114 +1,122 @@
 # Handoff
 
-Date: 2026-12-01. Session: sprint 01, the lesson check (`/sprint 01` from step 2), in
-Claude Code on Windows 11 with Node 24.14.1 and git 2.53.0. Branch
-`feature/01-lesson-check`, 21 commits on `main`, nothing pushed.
+Date: 2026-12-01 (second session). Sprint 01, the lesson check: fix rounds 4 to 6
+after round 4's PASS, at the maintainer's choice. Claude Code on Windows 11, Node
+24.14.1, git 2.53.0.windows.1. Branch `feature/01-lesson-check`, 36 commits on
+`main`. The repo on GitHub is private. This commit is pushed, and a pull request
+into `main` is opened after it.
 
 ## Built
 
-- `a8d5708` feat: `kit/bin/check-lessons.mjs`: config, source rule, 40-lesson cap (R1.1–R1.4).
-- `184c591` feat: the `lesson/*` branch rule; no base found fails closed (R1.5–R1.7).
-- `a9ed48c` test: `tests/kit-rules.test.mjs` (AC-00.1, AC-00.2); `kit/README.md` no longer names dev folders.
-- `d61c061` docs: ADR 0003, fail closed with no base.
-- `fd225ee` chore: `npm run verify` runs the check on this repo (R1.8).
-- `ec21f43` eval: evaluator round 1, FAIL (BUG-001 to 007).
-- `cd23e0a` docs: spec 01 R1.5 puts `.lessons-register.json` under the branch rule (approved).
-- `69d90b3` fix: compare contents instead of `git diff`; cover the config; path case; no-commit and no-git messages.
-- `2868040` docs: ADR 0003 amended; `docs/LIMITATIONS.md` started.
-- `61f71c6` eval: note on two proposed labels the config decision changed.
-- `4a1ad44` eval: evaluator round 2, FAIL (BUG-008 to 013).
-- `aa2b43f` fix: case variants git holds; git errors never read as "absent"; lone CR ends a line; missing root.
-- `4afc584` docs: limits and ADR match round 2.
-- `fdca9d7` eval: evaluator round 3, FAIL (BUG-014 to 016).
-- `66028a6` fix: name variants matched in Node (Unicode case, NFC); config paths normalized; orphan branch.
-- `5a3d8a8` docs: limits and ADR match round 3.
-- `f2ce401` eval: evaluator round 4, PASS.
-- `bbe8689` test: code-simplifier reused one helper; the check itself unchanged.
-- `f6cce75` eval: `lessons` joins `evals/gate.json` (approved).
-- `26e96b0` docs: spec 01 R1.3, a line ends at LF, CR or CRLF (approved).
-- This commit: ADR 0003 no longer overclaims (BUG-019); this handoff.
+Earlier session (`a8d5708..39d7864`): the check, its tests, ADR 0003, rounds 1 to 4
+of evaluation, `lessons` in the gate. See `git log main..39d7864`.
+
+This session:
+
+- `fb0f40d` fix: a root below the repo's top folder fails with one line (BUG-017).
+- `de08b0d` fix: config paths must name a file inside the repo (BUG-018).
+- `7c26fdc` fix: an unborn HEAD fails in any repo that has commits (BUG-019).
+- `187c143` fix: a register that is not UTF-8 fails with one line (BUG-020).
+- `d6f9b6b` docs: LIMITATIONS and ADR 0003 match fix round 4.
+- `4037af7` eval: round 5, PASS (BUG-021 to 025).
+- `0bb3064` fix: a UTF-8 register that quotes U+FFFD passes (BUG-022).
+- `6718e17` fix: 8.3 names in the config are reported; a colon in a config path fails (BUG-023).
+- `85de26e` fix: the check drops `GIT_DIR` and `GIT_WORK_TREE` from git's environment (BUG-021).
+- `df4a651` docs: LIMITATIONS and ADR 0003 match fix round 5 (BUG-025).
+- `57e0787` eval: round 6, PASS (BUG-026 to 028).
+- `1fb454c` fix: the spelling check looks names up in folder listings (BUG-026, BUG-027).
+- `8e8e1cb` docs: ADR 0003 wording (BUG-028).
+- `f48ed52` eval: round 7 (scoped to the spelling check), PASS (BUG-029, 030).
+- `code-simplifier` after round 7: no change.
+
+Commit messages that are wrong (history not rewritten):
+
+- `187c143`: a Latin-1 register was mis-decoded, not skipped; only UTF-16 found no lessons (BUG-024).
+- `6718e17`: "a junction is not flagged" holds only for a junction whose target is typed in the disk's case (BUG-027).
+- `1fb454c`: prints the prefix as `\?\`; it is `\\?\`.
 
 ## Test status
 
 ```
-npm run verify
 > node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node --test && node evals/run.mjs --gate
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 check-lessons: ok (lessons/team-lessons.md, 2 lessons)
-ℹ tests 75
-ℹ pass 75
+ℹ tests 85
+ℹ pass 85
 ℹ fail 0
+ℹ skipped 0
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
 score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
+verify exit=0
 
-npm run evals
+> node evals/run.mjs
 guard: target not built yet (c:\Users\User\Desktop\lessons-register\kit\bin\guard-instructions.mjs)
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
 score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
-exit=3
+evals exit=3
 ```
 
-Holdout, run by the evaluator with `--quiet` (`harness/sprint-01-eval.md`, round 4):
-`lessons/holdout: 7/7 pass | critical 0`. CI has not run: nothing is pushed.
+Holdout, run by the main session with `--quiet`:
+`score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7`. Round 7
+(`harness/sprint-01-eval.md`): PASS, Protection 10, Correctness 9, Friction 8,
+Portability 8 (CI not run), Honesty 9, Simplicity 9. CI has not run yet.
 
 ## Decisions
 
-- The config is under the branch rule (spec 01 R1.5, `cd23e0a`). Reason: a branch
-  could edit `lessonsPath` or `copies` in the same change and turn the rule off.
-  Cost: config edits need a `lesson/*` branch.
-- No base, no commit, no git or a git error: fail closed
-  ([ADR 0003](docs/decisions/0003-lesson-check-no-base.md)). Reason: in a shallow CI
-  checkout, failing open would switch the rule off silently.
-- The check compares the merge-base copy with HEAD, the index and the file on disk,
-  ignoring line endings, and runs git with `--no-replace-objects`. Reason: ignore
-  rules, index flags, textconv drivers and replace refs each hid an edit from
-  `git diff`.
-- Name variants of protected files are found by listing what git holds and matching
-  in Node by Unicode case and NFC. Reason: git's `icase` folds A–Z only; the evaluator
-  found 0 misses over all BMP collisions on NTFS.
-- A line ends at LF, CR or CRLF (spec 01 R1.3, `26e96b0`). Reason: CommonMark; a lone
-  CR hid lessons from the source rule and the cap.
-- Source rule details: a `path:line` needs a `.` or `/` in the path (`10:30` is not a
-  source); a hash is 7–40 hex; indented bullets are lessons. Bare words such as
-  "dev harness" are allowed in `kit/` (AC-00.1 matches folder paths).
-- A third fix round, as a one-time exception to `/sprint`'s two. Reason: one narrow
-  Critical with a small, known fix.
-- The kit root must be the repo's top folder (BUG-017). Decided, not built yet.
-- Still standing from the kickoff session, for later sprints: sprint 2 ships
-  permission ask rules beside the hook, lists Claude Code's memory notes as a limit,
-  and covers both shell tools; an install or docs sprint raises "check your own
-  setup" for adopters (not decided).
+- The root must be the repo's top folder (BUG-017). git finds the repo from the
+  root; `GIT_DIR` and `GIT_WORK_TREE` are ignored (BUG-021). Reason: with `GIT_DIR`
+  set, git takes the working folder as the top, so `--show-prefix` cannot catch a
+  subfolder.
+- A config path that is absolute, has a colon, leads outside the root or ends with
+  a slash fails in the loader (BUG-018, BUG-023). Paths are read with backslashes
+  swapped, then `posix.normalize`. Reason: such paths name no file, and the same
+  config must read alike on Windows and Linux.
+- With no commit at HEAD, pass only when no ref names a commit and no protected
+  file exists ([ADR 0003](docs/decisions/0003-lesson-check-no-base.md); BUG-019,
+  025, 028). Reason: an orphan branch could delete the register when no base
+  resolved.
+- The register must be UTF-8: `buffer.isUtf8` and no NUL byte (BUG-020, BUG-022).
+  Reason: UTF-16 skipped the source rule and the cap; testing for U+FFFD after
+  decoding rejected valid files.
+- The spelling check looks each part of a configured path up in its folder's
+  listing (BUG-023, 026, 027). Reason: comparing `realpathSync` with
+  `realpathSync.native` threw on `\\?\` roots and misread junctions.
+- A protected file that is a symbolic link always counts as changed; recorded in
+  `docs/LIMITATIONS.md`, not fixed. It predates this session (same at `39d7864`).
+- BUG-029 and BUG-030 ship as known issues (maintainer, this session).
+- Still standing from the earlier session: the config is under the branch rule
+  (spec 01 R1.5); fail closed with no base, commit or git (ADR 0003); compare
+  contents, not `git diff`; name variants by Unicode case and NFC; a line ends at
+  LF, CR or CRLF (R1.3).
 
 ## Artifacts
 
-- `kit/bin/check-lessons.mjs`, `kit/test/check-lessons.test.mjs`, `tests/kit-rules.test.mjs`.
-- `docs/decisions/0003-lesson-check-no-base.md`, `docs/LIMITATIONS.md` (lesson check only; spec 07 finishes it).
-- `harness/sprint-01-eval.md` (round 4). Rounds 1–3: `git show ec21f43:harness/sprint-01-eval.md`, `4a1ad44`, `fdca9d7`.
-- `evals/proposed/2026-12-01-evaluator.jsonl` and `.md`: P-evaluator-01 to 09. P-02 (local only) and P-05 (config rule) need relabelling before a person promotes them.
+- `kit/bin/check-lessons.mjs` (216 lines), `kit/test/check-lessons.test.mjs` (tests under "Fix round 4/5/6").
+- `docs/LIMITATIONS.md`, `docs/decisions/0003-lesson-check-no-base.md`.
+- `harness/sprint-01-eval.md`: round 7. Rounds 5 and 6: `git show 4037af7:harness/sprint-01-eval.md`, `57e0787`.
+- P-evaluator-10 (BUG-022, expect pass) is written out in the round 5 report under BUG-022, not yet in `evals/proposed/`.
 
 ## Proposed lessons
 
-- Do not treat a green eval suite as proof that a guard holds; an adversarial evaluator found a real bypass in three rounds while dev and holdout stayed at 100%. Source: ec21f43, 4a1ad44, fdca9d7.
-- Compare file contents, not `git diff`, in a check that must see every change; ignore rules, index flags, textconv and replace refs hide edits from git. Source: 69d90b3.
-- Never let a failed git call read as "file absent" in a guard. Source: aa2b43f.
-- Do not pass git's global `--literal-pathspecs` with `:(icase)` magic; the flag turns the magic off without an error. Source: aa2b43f.
-- Pass `runLessons` an absolute path to the check; it spawns the check from inside the scenario repo. Source: evals/run.mjs:206.
+- Run the old code on an input before you write what a bug did with it. Source: 187c143 and its correction in `git show 4037af7:harness/sprint-01-eval.md` (BUG-024).
+- Name the exact cases you tried in a commit message, not the class they belong to. Source: 6718e17 and `git show 57e0787:harness/sprint-01-eval.md` (BUG-027).
+- Do not compare Node's `realpathSync` with `realpathSync.native` on Windows; the first throws on `\\?\` roots and keeps link targets as typed. Source: 1fb454c.
+- Carried over, not yet promoted: green eval suites are not proof a guard holds (ec21f43, 4a1ad44, fdca9d7); compare contents, not `git diff` (69d90b3); a failed git call never reads as "absent" (aa2b43f); no `--literal-pathspecs` with `:(icase)` (aa2b43f); pass `runLessons` an absolute check path (evals/run.mjs:206).
 
 ## What's next
 
-1. Fix on this branch, tests first, then one fresh evaluator:
-   - BUG-017: fail with a clear message when the root is not the repo's top folder (decided).
-   - BUG-018: an absolute or trailing-slash `lessonsPath`.
-   - BUG-019: an orphan branch with no commit where no base resolves.
-   - BUG-020: a UTF-16 register on `lesson/*` skips the source rule and the cap.
-2. Push `feature/01-lesson-check` and open the pull request, once the maintainer says
-   yes. CI must be green on windows-latest and ubuntu-latest; it also shows whether
-   `origin/<base>` exists after checkout (`docs/LIMITATIONS.md`, "Not yet verified").
-3. Specs 02 and 06: add `.lessons-register.json` to the guard's protected files and
-   to R6.2's CODEOWNERS list (follows from `cd23e0a`; needs approval).
-4. `tests/eval-runner.test.mjs` leaves a `%TEMP%\lessons-eval-*` folder on every
-   verify run (34 there now).
-5. Carried over: decide whether the first commit's use of the maintainer's first
-   name matters before the repo goes public; sprint 6 moves the workflow to
-   `actions/checkout@v7` and `actions/setup-node@v7`.
-6. Sprint 2, the guard hook, in the order in `specs/00-product.md`.
+1. Watch the pull request's CI on windows-latest and ubuntu-latest. The ubuntu leg
+   is the first real Linux run; it also shows whether `origin/<base>` exists
+   (`docs/LIMITATIONS.md`, "Not yet verified"). The maintainer merges.
+2. A person checks holdout case LH-03: round 6's overfitting scan found one 5-word
+   phrase it shares with the check (likely the rule's wording, unconfirmed).
+3. Known issues: BUG-029 (the message names a junction's target), BUG-030 (raw
+   `EACCES` from `readdirSync`, code-read only). Symlinked copies always count as
+   changed; decide whether adopters who link `AGENTS.md` to `CLAUDE.md` need a fix.
+4. Add P-evaluator-10 to `evals/proposed/`; relabel P-evaluator-02 and 05.
+5. Specs 02 and 06: add `.lessons-register.json` to the guard's protected files and
+   R6.2's CODEOWNERS list (needs approval).
+6. `tests/eval-runner.test.mjs` leaks `%TEMP%\lessons-eval-*` folders (56 now).
+7. Carried over: the first commit's use of the maintainer's first name, before the
+   repo goes public; sprint 6 moves to `actions/checkout@v7` and `setup-node@v7`.
+8. Sprint 2, the guard hook (`specs/02-guard-hook.md`).
