@@ -751,3 +751,16 @@ test("BUG-020: a register that is not UTF-8 text fails with one line", (t) => {
     assert.match(r.lines[0], new RegExp(`^${LESSONS}: not UTF-8`));
   }
 });
+
+// Fix round 5.
+
+test("BUG-022: a UTF-8 register may quote U+FFFD; UTF-16 without a byte order mark still fails", (t) => {
+  const quoted = checkRegister(t, `${HEADER}- Logs that show � mean a decode bug. Source: https://example.com/1.\n`);
+  assert.equal(quoted.code, 0, quoted.out);
+  const dir = tempDir(t);
+  write(dir, LESSONS, Buffer.from(`${HEADER}${lesson(1)}`, "utf16le"));
+  const r = check(dir, ON_LESSON_BRANCH);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.match(r.lines[0], new RegExp(`^${LESSONS}: not UTF-8`));
+});

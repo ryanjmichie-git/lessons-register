@@ -7,6 +7,7 @@
 // Exit 0 when clean, 1 on any problem, one problem per line.
 // Optional config at <root>/.lessons-register.json: lessonsPath, copies, baseBranch.
 
+import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, normalize, posix, relative, resolve } from "node:path";
@@ -71,8 +72,9 @@ function checkSpelling(root, files) {
     });
 }
 
-function checkRegister(text, path) {
-  if (/[\0�]/.test(text)) return { problems: [`${path}: not UTF-8 text. Save it as UTF-8.`], count: 0 };
+function checkRegister(bytes, path) {
+  if (!isUtf8(bytes) || bytes.includes(0)) return { problems: [`${path}: not UTF-8 text. Save it as UTF-8.`], count: 0 };
+  const text = bytes.toString("utf8");
   const problems = [];
   let count = 0;
   text.split(/\r\n|\r|\n/).forEach((line, index) => {
@@ -194,8 +196,8 @@ function run(root, env) {
     const config = loadConfig(root);
     const spelling = checkSpelling(root, [CONFIG, config.lessonsPath, ...config.copies]);
     if (spelling.length > 0) return { problems: spelling };
-    const text = read(root, config.lessonsPath);
-    const { problems, count } = text === null ? { problems: [], count: 0 } : checkRegister(text, config.lessonsPath);
+    const bytes = read(root, config.lessonsPath, null);
+    const { problems, count } = bytes === null ? { problems: [], count: 0 } : checkRegister(bytes, config.lessonsPath);
     problems.push(...checkBranch(root, config, env));
     return { problems, config, count };
   } catch (error) {
