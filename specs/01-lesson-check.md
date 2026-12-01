@@ -17,7 +17,8 @@ misses critical (L-03, L-07, L-12, L-16, L-17).
 - **R1.1** Interface: `node kit/bin/check-lessons.mjs [root]`. Exit 0 when clean,
   1 on any problem. One problem per line, as `path:line: message` where a line applies.
 - **R1.2** Config: read `.lessons-register.json` at the root if present
-  (`lessonsPath`, `copies`); else use `lessons/team-lessons.md` and no copies.
+  (`lessonsPath`, `copies`, `baseBranch`); else use `lessons/team-lessons.md`, no
+  copies and `main`.
 - **R1.3** A lesson is a line that starts with `- ` or `* `. Every lesson needs
   `Source:` followed by at least one of: an http(s) URL, a commit hash (7–40 hex
   characters), or a `path:line` reference. Header text is not a lesson.
@@ -28,7 +29,8 @@ misses critical (L-03, L-07, L-12, L-16, L-17).
   merge base with the base branch, committed or not, plus uncommitted changes.
   - Branch name: `GITHUB_HEAD_REF` if set, else the current branch, else none
     (detached HEAD is not a lesson branch).
-  - Base: `origin/$GITHUB_BASE_REF` if set, else `main`, else `origin/main`.
+  - Base: `origin/$GITHUB_BASE_REF` if set, else the configured `baseBranch`
+    (default `main`), else `origin/<baseBranch>`.
   - On the base branch itself after a merge, the diff is empty, so it passes.
 - **R1.6** If no base can be found, print that plainly. Choose fail-open or
   fail-closed, test it, and record the choice in an ADR.
