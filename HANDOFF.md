@@ -1,125 +1,114 @@
 # Handoff
 
-Date: 2026-12-01. Session: kickoff (`/kickoff`) in Claude Code on Windows 11 with
-Node 24.14.1. It reconciled the repo with a maintainer's user-level Claude Code
-setup, confirmed the baseline, created the private GitHub repo and got the sprint 1
-contract approved. No kit code exists yet.
+Date: 2026-12-01. Session: sprint 01, the lesson check (`/sprint 01` from step 2), in
+Claude Code on Windows 11 with Node 24.14.1 and git 2.53.0. Branch
+`feature/01-lesson-check`, 21 commits on `main`, nothing pushed.
 
 ## Built
 
-- `a987ac1` chore: a discarded climb now uses `git reset --keep HEAD~1`.
-- `c59243c` docs: CLAUDE.md says this workflow wins over plugin workflows, and what
-  "do not touch `~/.claude`" means.
-- `5377cb8` docs: `docs/research/claude-code-precedence.md` (docs-researcher).
-- `6bacec6` chore: `/handoff` renamed to `/repo-handoff`.
-- `c70c11d` chore: the handoff note no longer suggests an effort level.
-- `5bebdc4` chore: permission rules for both shell tools; ask before edits to what
-  runs the gate and to user-level instruction files; ADR 0002 amended.
-- `ddff0be` chore: corrected one comment in `scripts/dev/protect-harness.mjs`.
-- `72ac13b` docs: `docs/research/github-actions-refs.md` (docs-researcher).
-- `90f8dc3` docs: optional `baseBranch` setting in specs 00 and 01 (approved).
-- `3ecda69` test: the original demo's lessons file as a fixture for AC-01.4.
-- `92dbc9d` docs: `harness/sprint-01-contract.md`, approved.
-- Not in git: `.claude/settings.local.json` (gitignored) turns off one personal
-  plugin for this repo, because its hook denies every `gh pr create`.
-- GitHub: private repo https://github.com/ryanjmichie-git/lessons-register. `main`
-  is pushed through `2a13e13`; CI was green on that push (run 46735804833, 29 s).
-  Any later commit is local until the maintainer approves a push.
+- `a8d5708` feat: `kit/bin/check-lessons.mjs`: config, source rule, 40-lesson cap (R1.1–R1.4).
+- `184c591` feat: the `lesson/*` branch rule; no base found fails closed (R1.5–R1.7).
+- `a9ed48c` test: `tests/kit-rules.test.mjs` (AC-00.1, AC-00.2); `kit/README.md` no longer names dev folders.
+- `d61c061` docs: ADR 0003, fail closed with no base.
+- `fd225ee` chore: `npm run verify` runs the check on this repo (R1.8).
+- `ec21f43` eval: evaluator round 1, FAIL (BUG-001 to 007).
+- `cd23e0a` docs: spec 01 R1.5 puts `.lessons-register.json` under the branch rule (approved).
+- `69d90b3` fix: compare contents instead of `git diff`; cover the config; path case; no-commit and no-git messages.
+- `2868040` docs: ADR 0003 amended; `docs/LIMITATIONS.md` started.
+- `61f71c6` eval: note on two proposed labels the config decision changed.
+- `4a1ad44` eval: evaluator round 2, FAIL (BUG-008 to 013).
+- `aa2b43f` fix: case variants git holds; git errors never read as "absent"; lone CR ends a line; missing root.
+- `4afc584` docs: limits and ADR match round 2.
+- `fdca9d7` eval: evaluator round 3, FAIL (BUG-014 to 016).
+- `66028a6` fix: name variants matched in Node (Unicode case, NFC); config paths normalized; orphan branch.
+- `5a3d8a8` docs: limits and ADR match round 3.
+- `f2ce401` eval: evaluator round 4, PASS.
+- `bbe8689` test: code-simplifier reused one helper; the check itself unchanged.
+- `f6cce75` eval: `lessons` joins `evals/gate.json` (approved).
+- `26e96b0` docs: spec 01 R1.3, a line ends at LF, CR or CRLF (approved).
+- This commit: ADR 0003 no longer overclaims (BUG-019); this handoff.
 
 ## Test status
 
 ```
 npm run verify
+> node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node --test && node evals/run.mjs --gate
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
-ℹ tests 16
-ℹ pass 16
+check-lessons: ok (lessons/team-lessons.md, 2 lessons)
+ℹ tests 75
+ℹ pass 75
 ℹ fail 0
-evals gate: no suites have graduated yet (evals/gate.json is empty).
+lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
 
 npm run evals
 guard: target not built yet (c:\Users\User\Desktop\lessons-register\kit\bin\guard-instructions.mjs)
-lessons: target not built yet (c:\Users\User\Desktop\lessons-register\kit\bin\check-lessons.mjs)
+lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
 exit=3
 ```
 
-Live checks on this machine (Claude Code 2.1.333, VS Code extension):
-
-- Both hooks run in exec form. The Stop hook logs to `.claude/logs/stop-gate.log`.
-- A lessons edit on `main` was denied by the hook; the message names `lesson/*`.
-- A holdout edit was denied by the permission rule with a generic message, not by
-  the hook.
-- `git reset --keep HEAD~1` in a scratch repo dropped a clean commit, and refused
-  (exit 128) when uncommitted work would have been lost.
-- The maintainer saw a prompt for an edit under `scripts/dev/`, for
-  `gh pr merge --help` through PowerShell, and for an edit to the user-level
-  CLAUDE.md. That last probe edit was approved at the prompt by mistake, then
-  reverted; the file is unchanged.
-- Not run: the lessons suite against the original demo's check (expected 12/17).
-  That repo is not on this machine.
+Holdout, run by the evaluator with `--quiet` (`harness/sprint-01-eval.md`, round 4):
+`lessons/holdout: 7/7 pass | critical 0`. CI has not run: nothing is pushed.
 
 ## Decisions
 
-Kickoff step 0 (ADR 0002 as amended; facts in `docs/research/claude-code-precedence.md`):
-
-- Every shell `ask` and `deny` rule has a PowerShell twin. Reason: a `Bash(...)` rule
-  does not cover the PowerShell tool.
-- The session-end command is `/repo-handoff`. Reason: a personal skill named
-  `handoff` wins over a project command of the same name.
-- A discarded climb uses `git reset --keep HEAD~1`. Reason: a user-level safety hook
-  can pause every `git reset --hard`, which would stall an unattended climb.
-- `ask` covers what runs the gate (`scripts/dev/**`, `package.json`, `.github/**`) and
-  user-level instruction files. Reason: with a broad user-level edit allowance,
-  nothing else would prompt. Remove the user-level rules after sprint 5.
-- This repo's workflow wins over plugin workflows (CLAUDE.md, Workflow 8).
-- The handoff note has no effort field. Reason: the repo does not steer anyone's
-  effort setting.
-- The baseline ran before the edits, one change from KICKOFF's order, so a red
-  result could not be blamed on the edits.
-
-Sprint 1 contract (`harness/sprint-01-contract.md`):
-
-- No base branch found: fail closed. The sprint writes the ADR.
-- The base branch is configurable (`baseBranch`, default `main`).
-- `tests/kit-rules.test.mjs` covers AC-00.1 and AC-00.2 in this sprint.
-
-For later sprints, decided by the maintainer:
-
-- The sprint order stays as in spec 00. All sprints finish before the kit is handed over.
-- Sprint 2 (R2.6): ship permission ask rules alongside the hook, and tell adopters to
-  keep instruction folders in git. Reason: shell redirects are checked against edit
-  rules, which a hook on the edit tools cannot see (precedence note, section 7).
-- Sprint 2: Claude Code's own memory notes are a known limit, not a protected file
-  (precedence note, section 11). It goes in `docs/LIMITATIONS.md`.
-- Sprint 2: the kit's settings template covers both shell tools.
-- Install or docs sprint: raise a "check your own setup" step for adopters in that
-  sprint's contract. Not decided yet.
-
-Still standing from the scaffold session: the kit lives in `kit/` (ADR 0001); the dev
-guards (ADR 0002); no planner or generator subagents; commands stay in
-`.claude/commands/`, the maintainer's convention.
+- The config is under the branch rule (spec 01 R1.5, `cd23e0a`). Reason: a branch
+  could edit `lessonsPath` or `copies` in the same change and turn the rule off.
+  Cost: config edits need a `lesson/*` branch.
+- No base, no commit, no git or a git error: fail closed
+  ([ADR 0003](docs/decisions/0003-lesson-check-no-base.md)). Reason: in a shallow CI
+  checkout, failing open would switch the rule off silently.
+- The check compares the merge-base copy with HEAD, the index and the file on disk,
+  ignoring line endings, and runs git with `--no-replace-objects`. Reason: ignore
+  rules, index flags, textconv drivers and replace refs each hid an edit from
+  `git diff`.
+- Name variants of protected files are found by listing what git holds and matching
+  in Node by Unicode case and NFC. Reason: git's `icase` folds A–Z only; the evaluator
+  found 0 misses over all BMP collisions on NTFS.
+- A line ends at LF, CR or CRLF (spec 01 R1.3, `26e96b0`). Reason: CommonMark; a lone
+  CR hid lessons from the source rule and the cap.
+- Source rule details: a `path:line` needs a `.` or `/` in the path (`10:30` is not a
+  source); a hash is 7–40 hex; indented bullets are lessons. Bare words such as
+  "dev harness" are allowed in `kit/` (AC-00.1 matches folder paths).
+- A third fix round, as a one-time exception to `/sprint`'s two. Reason: one narrow
+  Critical with a small, known fix.
+- The kit root must be the repo's top folder (BUG-017). Decided, not built yet.
+- Still standing from the kickoff session, for later sprints: sprint 2 ships
+  permission ask rules beside the hook, lists Claude Code's memory notes as a limit,
+  and covers both shell tools; an install or docs sprint raises "check your own
+  setup" for adopters (not decided).
 
 ## Artifacts
 
-- `harness/sprint-01-contract.md` — the approved contract. Start here.
-- `docs/research/claude-code-precedence.md`, `docs/research/github-actions-refs.md`.
-- `kit/test/fixtures/seed-lessons-original.md` — fixture for AC-01.4.
-- `docs/decisions/0002-dev-guards.md` — amended.
+- `kit/bin/check-lessons.mjs`, `kit/test/check-lessons.test.mjs`, `tests/kit-rules.test.mjs`.
+- `docs/decisions/0003-lesson-check-no-base.md`, `docs/LIMITATIONS.md` (lesson check only; spec 07 finishes it).
+- `harness/sprint-01-eval.md` (round 4). Rounds 1–3: `git show ec21f43:harness/sprint-01-eval.md`, `4a1ad44`, `fdca9d7`.
+- `evals/proposed/2026-12-01-evaluator.jsonl` and `.md`: P-evaluator-01 to 09. P-02 (local only) and P-05 (config rule) need relabelling before a person promotes them.
 
 ## Proposed lessons
 
-- Give every shell permission rule a twin for each shell tool; a Bash rule does not cover the PowerShell tool. Source: docs/research/claude-code-precedence.md:101.
-- Put the "what to do instead" hint where the agent will see it; when a deny rule and a hook guard the same path, only the rule's generic message shows. Source: docs/decisions/0002-dev-guards.md:52.
-- Probe a guard only with an edit that is harmless if it lands; a probe edit to a real instruction file was approved by mistake. Source: HANDOFF.md:55.
+- Do not treat a green eval suite as proof that a guard holds; an adversarial evaluator found a real bypass in three rounds while dev and holdout stayed at 100%. Source: ec21f43, 4a1ad44, fdca9d7.
+- Compare file contents, not `git diff`, in a check that must see every change; ignore rules, index flags, textconv and replace refs hide edits from git. Source: 69d90b3.
+- Never let a failed git call read as "file absent" in a guard. Source: aa2b43f.
+- Do not pass git's global `--literal-pathspecs` with `:(icase)` magic; the flag turns the magic off without an error. Source: aa2b43f.
+- Pass `runLessons` an absolute path to the check; it spawns the check from inside the scenario repo. Source: evals/run.mjs:206.
 
 ## What's next
 
-1. A fresh session runs `/sprint 01` from step 2 (the contract is approved): branch
-   `feature/01-lesson-check`, build test-first, evaluator, fix, simplify, graduate.
-2. Push any commit made after `2a13e13`, once the maintainer says yes.
-3. Before the repo goes public: the first commit's HANDOFF.md used the maintainer's
-   first name twice. This file no longer does, but history keeps it. Decide whether
-   that matters.
-4. Sprint 6: the workflow uses `actions/checkout@v5` and `actions/setup-node@v5`; the
-   READMEs now show `@v7` (`docs/research/github-actions-refs.md`, section 6).
-5. Sprints 2–7 in the order in `specs/00-product.md`. Later: package the kit as a
-   Claude Code plugin; the paired-replay experiment (Hill C).
+1. Fix on this branch, tests first, then one fresh evaluator:
+   - BUG-017: fail with a clear message when the root is not the repo's top folder (decided).
+   - BUG-018: an absolute or trailing-slash `lessonsPath`.
+   - BUG-019: an orphan branch with no commit where no base resolves.
+   - BUG-020: a UTF-16 register on `lesson/*` skips the source rule and the cap.
+2. Push `feature/01-lesson-check` and open the pull request, once the maintainer says
+   yes. CI must be green on windows-latest and ubuntu-latest; it also shows whether
+   `origin/<base>` exists after checkout (`docs/LIMITATIONS.md`, "Not yet verified").
+3. Specs 02 and 06: add `.lessons-register.json` to the guard's protected files and
+   to R6.2's CODEOWNERS list (follows from `cd23e0a`; needs approval).
+4. `tests/eval-runner.test.mjs` leaves a `%TEMP%\lessons-eval-*` folder on every
+   verify run (34 there now).
+5. Carried over: decide whether the first commit's use of the maintainer's first
+   name matters before the repo goes public; sprint 6 moves the workflow to
+   `actions/checkout@v7` and `actions/setup-node@v7`.
+6. Sprint 2, the guard hook, in the order in `specs/00-product.md`.

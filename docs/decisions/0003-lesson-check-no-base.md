@@ -27,9 +27,11 @@ tried and how to fix it: fetch the base branch, set `baseBranch` in
 - **No commit at HEAD** (a folder that is not a git repository, a repo before its
   first commit, or a new orphan branch): exit 1 with one line that says the check
   found no commit and must run on a branch that has one. If neither the register, a
-  copy nor the config exists, and no base branch exists either, nothing can have
-  changed, so the check passes. When the base branch exists, a branch with no
-  commit fails even without a register: it may have deleted it.
+  copy nor the config exists, and no base branch exists either, the check passes.
+  That misses a register deleted on a new orphan branch in a repo where no base
+  resolves (BUG-019 of the sprint 01 evaluation, open). When the base branch
+  exists, a branch with no commit fails even without a register: it may have
+  deleted it.
 - **A repo with commits, no base and no register file:** still exit 1. Without the
   base, the check cannot tell a register that never existed from one this branch
   deleted.
