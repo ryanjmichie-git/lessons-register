@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "verify": "node scripts/dev/check-harness.mjs && node --test && node evals/run.mjs --gate",
+    "verify": "node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node --test && node evals/run.mjs --gate",
     "test": "node --test",
     "evals": "node evals/run.mjs",
     "check:harness": "node scripts/dev/check-harness.mjs"
