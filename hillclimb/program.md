@@ -36,7 +36,7 @@ The suite is deterministic: one run is exact, so no paired batches are needed he
    overfitting and is never kept.
 3. Make one change. Commit it.
 4. Run the suite. If the score is better (by the order above), keep the commit.
-   If it is equal or worse, `git reset --hard HEAD~1`. Log the row either way
+   If it is equal or worse, `git reset --keep HEAD~1`. Log the row either way
    (`keep`, `discard` or `crash`).
 5. Simplicity rule (from autoresearch): a change that removes code and keeps the
    score is a win; a tiny gain that adds a lot of code is not worth it.

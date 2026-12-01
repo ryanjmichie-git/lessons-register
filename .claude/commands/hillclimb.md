@@ -10,7 +10,7 @@ Read `hillclimb/program.md` in full, then run $ARGUMENTS climbs (default: 3 clim
 Hill A). Hill B costs money: confirm the budget with me before you start it.
 
 Follow the program exactly: only the editable file changes; one change per climb;
-commit, measure, then keep or `git reset --hard HEAD~1`; log every try to the
+commit, measure, then keep or `git reset --keep HEAD~1`; log every try to the
 untracked TSV in `workspace/`; never edit `evals/`, `specs/`, `hillclimb/` or
 `kit/test/`. Do not stop to ask whether to continue until the stop rules say so.
 

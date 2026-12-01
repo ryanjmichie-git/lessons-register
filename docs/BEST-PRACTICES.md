@@ -24,7 +24,7 @@ Sources: [InfoQ, Jan 10, 2026](https://www.infoq.com/news/2026/01/claude-code-cr
 | Practice | Where it lives here |
 | --- | --- |
 | The agent edits one file; the evaluation and data prep are read-only. | `hillclimb/program.md`: only `kit/bin/guard-instructions.mjs` changes; `evals/` is off-limits; holdout is denied by settings. |
-| One number to improve, a fixed budget per try, keep the commit if it improves and reset if not. | Hill A: critical → soft → friction → lines of code; `git reset --hard HEAD~1` on a discard. |
+| One number to improve, a fixed budget per try, keep the commit if it improves and reset if not. | Hill A: critical → soft → friction → lines of code; `git reset --keep HEAD~1` on a discard. |
 | Log every try, including crashes, to an untracked TSV. | `workspace/climb-<date>.tsv`; one summary row per climb in `docs/hillclimb-log.md`. |
 | Simplicity criterion: a deletion that keeps the score is a win; a tiny gain that adds ugly code is not. | The score's last tie-break is lines of code; `code-simplifier` runs after every passing sprint. |
 | Do not stop to ask "should I keep going?" once the loop starts. | `/hillclimb` runs `n` climbs without asking, inside the program's stop rules. |
