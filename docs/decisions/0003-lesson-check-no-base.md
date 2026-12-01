@@ -28,12 +28,11 @@ tried and how to fix it: fetch the base branch, set `baseBranch` in
 - **No commit at HEAD** (a folder that is not a git repository, a repo before its
   first commit, or a new orphan branch): exit 1 with one line that says the check
   found no commit and must run on a branch that has one. If neither the register, a
-  copy nor the config exists, and no branch, tag or remote ref names a commit (or
+  copy nor the config exists, and no ref names a commit (`git rev-list --all`; or
   the folder is not a git repository), the check passes. In a repo where one does,
   a branch with no commit fails even without a register, with or without a base: it
   may have deleted it. A commit that only the reflog or `FETCH_HEAD` still holds
-  does not count; that state is local only, and the branch's first commit then
-  fails for want of a base.
+  does not count; that state is local only.
 - **A repo with commits, no base and no register file:** still exit 1. Without the
   base, the check cannot tell a register that never existed from one this branch
   deleted.
