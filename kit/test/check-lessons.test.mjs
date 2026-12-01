@@ -764,3 +764,28 @@ test("BUG-022: a UTF-8 register may quote U+FFFD; UTF-16 without a byte order ma
   assert.equal(r.lines.length, 1, r.out);
   assert.match(r.lines[0], new RegExp(`^${LESSONS}: not UTF-8`));
 });
+
+test("BUG-023: a config path with a colon, such as an NTFS stream, fails with a clear message", (t) => {
+  for (const config of [{ lessonsPath: `${LESSONS}::$DATA` }, { copies: [`${LESSONS}:x`] }]) {
+    const dir = tempDir(t);
+    write(dir, ".lessons-register.json", JSON.stringify(config));
+    write(dir, LESSONS, `${HEADER}- Always be careful.\n`);
+    const r = check(dir, ON_LESSON_BRANCH);
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.lines.length, 1, r.out);
+    assert.match(r.lines[0], /^\.lessons-register\.json: .*inside the repository/);
+  }
+});
+
+test("BUG-023: an 8.3 short name of the register in the config is a clear problem", { skip: process.platform !== "win32" && "Windows only" }, (t) => {
+  const dir = repo(t);
+  const listing = spawnSync("cmd", ["/d", "/c", "dir", "/x"], { cwd: join(dir, "lessons"), encoding: "utf8" }).stdout;
+  const short = listing.match(/\s(\S+~\d\S*)\s+team-lessons\.md\s*$/im)?.[1];
+  if (!short) return t.skip("this disk makes no 8.3 names");
+  write(dir, ".lessons-register.json", JSON.stringify({ lessonsPath: `lessons/${short}` }));
+  commit(dir);
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.ok(r.lines[0].startsWith(`lessons/${short}: the file on disk is named ${LESSONS}.`), r.out);
+});

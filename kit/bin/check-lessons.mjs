@@ -10,7 +10,7 @@
 import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, normalize, posix, relative, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 
 const CONFIG = ".lessons-register.json";
 const CAP = 40;
@@ -53,22 +53,24 @@ function loadConfig(root) {
     throw new Error(`${CONFIG}: expected an object where lessonsPath and baseBranch are non-empty strings and copies is a list of paths.`);
   }
   const merged = { ...config, ...raw };
-  const outside = [merged.lessonsPath, ...merged.copies].find((file) => /^(\/|[a-z]:|\.\.?(\/|$))|\/$/i.test(gitPath(file)));
+  const outside = [merged.lessonsPath, ...merged.copies].find((file) => /^(\/|\.\.?(\/|$))|\/$|:/.test(gitPath(file)));
   if (outside !== undefined) {
     throw new Error(`${CONFIG}: "${outside}" must name a file inside the repository, relative to its top folder, such as lessons/team-lessons.md.`);
   }
   return { ...merged, lessonsPath: gitPath(merged.lessonsPath), copies: merged.copies.map(gitPath) };
 }
 
-// Where the disk ignores case, git does not: a configured name must be the file's own.
+// Where the disk ignores case or knows a file by a short 8.3 name, git does not: a
+// configured name must be the file's own. Both realpaths follow links; only the
+// native one gives the name the disk stores.
 function checkSpelling(root, files) {
   return files
     .filter((file) => existsSync(join(root, file)))
     .flatMap((file) => {
       const actual = relative(realpathSync.native(root), realpathSync.native(join(root, file)));
-      const expected = normalize(file);
-      if (actual === expected || actual.toLowerCase() !== expected.toLowerCase()) return [];
-      return [`${file}: the file on disk is named ${actual.replaceAll("\\", "/")}. Use that exact name in ${CONFIG}, or rename the file: git compares names case by case.`];
+      const given = relative(realpathSync(root), realpathSync(join(root, file)));
+      if (actual === given) return [];
+      return [`${file}: the file on disk is named ${actual.replaceAll("\\", "/")}. Use that exact name in ${CONFIG}, or rename the file: git compares names exactly.`];
     });
 }
 
