@@ -9,7 +9,7 @@
 
 import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve } from "node:path";
 
 const CONFIG = ".lessons-register.json";
@@ -61,15 +61,14 @@ function loadConfig(root) {
 }
 
 // Where the disk ignores case or knows a file by a short 8.3 name, git does not: a
-// configured name must be the file's own. Both realpaths follow links; only the
-// native one gives the name the disk stores.
+// configured name must be the file's own. Each part is looked up in its folder's listing.
 function checkSpelling(root, files) {
   return files
     .filter((file) => existsSync(join(root, file)))
     .flatMap((file) => {
+      const parts = file.split("/");
+      if (parts.every((part, i) => readdirSync(join(root, ...parts.slice(0, i))).includes(part))) return [];
       const actual = relative(realpathSync.native(root), realpathSync.native(join(root, file)));
-      const given = relative(realpathSync(root), realpathSync(join(root, file)));
-      if (actual === given) return [];
       return [`${file}: the file on disk is named ${actual.replaceAll("\\", "/")}. Use that exact name in ${CONFIG}, or rename the file: git compares names exactly.`];
     });
 }

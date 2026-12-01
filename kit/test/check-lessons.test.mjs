@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -799,4 +799,21 @@ test("BUG-021: GIT_DIR in the environment does not make a subfolder look like th
   assert.equal(r.code, 1, r.out);
   assert.equal(r.lines.length, 1, r.out);
   assert.match(r.out, /top folder/);
+});
+
+// Fix round 6.
+
+test("BUG-026: a root written as a \\\\?\\ path checks as usual", { skip: process.platform !== "win32" && "Windows only" }, (t) => {
+  const dir = repo(t);
+  const r = check(dir, {}, [`\\\\?\\${dir}`]);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("BUG-027: a register under a junction whose target is typed in other case is not misspelled", { skip: process.platform !== "win32" && "Windows only" }, (t) => {
+  const dir = repo(t);
+  mkdirSync(join(dirname(dir), "Store"));
+  renameSync(join(dir, "lessons"), join(dirname(dir), "Store", "real lessons"));
+  symlinkSync(join(dirname(dir), "STORE", "REAL LESSONS"), join(dir, "lessons"), "junction");
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
 });
