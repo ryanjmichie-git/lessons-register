@@ -19,7 +19,7 @@ Rewrite `NEXT_SESSION.md` in this exact shape:
 lessons-register, <date>, branch <branch>; last commit <hash> (<subject>)
 ---
 Goal: <one sentence>
-Effort: <low|medium|high>. Plan mode first: <yes|no>; <why>
+Plan mode first: <yes|no>; <why>
 Done when:
 - <checkable item>
 Don't touch: <paths and systems>
