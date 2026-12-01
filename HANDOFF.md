@@ -23,8 +23,8 @@ contract approved. No kit code exists yet.
 - Not in git: `.claude/settings.local.json` (gitignored) turns off one personal
   plugin for this repo, because its hook denies every `gh pr create`.
 - GitHub: private repo https://github.com/ryanjmichie-git/lessons-register. `main`
-  was pushed at `ddff0be`; CI was green on that push (run 46731061021, 32 s). The
-  commits after `ddff0be` are not pushed.
+  is pushed through `2a13e13`; CI was green on that push (run 46735804833, 29 s).
+  Any later commit is local until the maintainer approves a push.
 
 ## Test status
 
@@ -115,7 +115,7 @@ guards (ADR 0002); no planner or generator subagents; commands stay in
 
 1. A fresh session runs `/sprint 01` from step 2 (the contract is approved): branch
    `feature/01-lesson-check`, build test-first, evaluator, fix, simplify, graduate.
-2. Push `main` once the maintainer says yes.
+2. Push any commit made after `2a13e13`, once the maintainer says yes.
 3. Before the repo goes public: the first commit's HANDOFF.md used the maintainer's
    first name twice. This file no longer does, but history keeps it. Decide whether
    that matters.
