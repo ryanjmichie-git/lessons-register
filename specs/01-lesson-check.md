@@ -19,9 +19,10 @@ misses critical (L-03, L-07, L-12, L-16, L-17).
 - **R1.2** Config: read `.lessons-register.json` at the root if present
   (`lessonsPath`, `copies`, `baseBranch`); else use `lessons/team-lessons.md`, no
   copies and `main`.
-- **R1.3** A lesson is a line that starts with `- ` or `* `. Every lesson needs
-  `Source:` followed by at least one of: an http(s) URL, a commit hash (7–40 hex
-  characters), or a `path:line` reference. Header text is not a lesson.
+- **R1.3** A lesson is a line that starts with `- ` or `* `. A line ends at LF, CR
+  or CRLF, as in CommonMark. Every lesson needs `Source:` followed by at least one
+  of: an http(s) URL, a commit hash (7–40 hex characters), or a `path:line`
+  reference. Header text is not a lesson.
 - **R1.4** At most 40 lessons. The message says to merge lessons or turn ones that
   recur into checks.
 - **R1.5** Branch rule: the register, every copy and `.lessons-register.json` may
