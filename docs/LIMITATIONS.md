@@ -40,10 +40,12 @@ Lesson check:
   stored copy, byte for byte, apart from line endings.
 - **Path case.** On Windows, a configured path whose case differs from the file's
   name is reported. On Linux it names a different file, so the check finds no
-  register and prints `0 lessons` in its ok line. A case variant of a protected file
-  (`Lessons/Team-Lessons.md` beside `lessons/team-lessons.md`) fails once it is
-  staged or committed; while it is only an untracked file on a disk that tells case
-  apart, the check does not see it.
+  register and prints `0 lessons` in its ok line. A variant of a protected name
+  (`Lessons/Team-Lessons.md` beside `lessons/team-lessons.md`, or `docs/équipe.md`
+  beside `docs/Équipe.md`) fails once it is staged or committed. Names match by
+  Unicode case and NFC form; a file system's own case table can differ from Unicode
+  in rare letters, and those are not tested. While a variant is only an untracked
+  file on a disk that tells case apart, the check does not see it.
 
 ## Not yet verified
 

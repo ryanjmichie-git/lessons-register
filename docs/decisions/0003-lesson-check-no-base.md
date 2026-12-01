@@ -24,10 +24,12 @@ When no base is found, the check exits 1 with one line. The line names the refs 
 tried and how to fix it: fetch the base branch, set `baseBranch` in
 `.lessons-register.json`, or set `fetch-depth: 0` in CI.
 
-- **No commit at all** (a folder that is not a git repository, or a repo before its
-  first commit): exit 1 with one line that says the check found no commit and must
-  run inside a git repository with at least one commit. If neither the register, a
-  copy nor the config exists there, nothing can have changed, so the check passes.
+- **No commit at HEAD** (a folder that is not a git repository, a repo before its
+  first commit, or a new orphan branch): exit 1 with one line that says the check
+  found no commit and must run on a branch that has one. If neither the register, a
+  copy nor the config exists, and no base branch exists either, nothing can have
+  changed, so the check passes. When the base branch exists, a branch with no
+  commit fails even without a register: it may have deleted it.
 - **A repo with commits, no base and no register file:** still exit 1. Without the
   base, the check cannot tell a register that never existed from one this branch
   deleted.
@@ -63,5 +65,6 @@ What we give up: a repo whose base branch is `master` or `trunk` fails until it 
 tried and how to fix it", "a lesson/* branch needs no base", "a register with no git
 history fails closed and says what to do", "no register and no git history: nothing
 to check", "a repo with no commit and no register: nothing to check", "git not
-found: say so", "BUG-009: a git failure is not taken for a deleted register" and
-"BUG-012: commits but no base and no register file: fail closed".
+found: say so", "BUG-009: a git failure is not taken for a deleted register",
+"BUG-012: commits but no base and no register file: fail closed" and "BUG-016: a
+branch with no commit yet fails when the base branch exists".
