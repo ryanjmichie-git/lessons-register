@@ -33,5 +33,5 @@ Run sprint for spec $ARGUMENTS.
    are unchanged.
 8. **Graduate.** If the contract says the suite graduates, propose adding it to
    `evals/gate.json` (I approve the edit).
-9. **Close.** Run `/handoff`. List any proposed lessons there. Commit. Ask me before
+9. **Close.** Run `/repo-handoff`. List any proposed lessons there. Commit. Ask me before
    any push or pull request.

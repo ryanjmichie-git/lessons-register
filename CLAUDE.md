@@ -19,7 +19,7 @@ file it protects.** Instructions are context; hooks, checks and CI are enforceme
 - `node scripts/dev/check-harness.mjs` — agents, commands, specs, eval files are well-formed
 - `/kickoff` — first session only. `/sprint NN` — build one spec. `/eval` — measure.
   `/hillclimb [n]` — climb a suite. `/redteam <target>` — propose new eval cases.
-  `/handoff` — write HANDOFF.md and NEXT_SESSION.md. `/commit-push-pr` — ship a branch.
+  `/repo-handoff` — write HANDOFF.md and NEXT_SESSION.md. `/commit-push-pr` — ship a branch.
 
 Windows first: every script is Node 24 with no dependencies, so the same command
 works in PowerShell, cmd and Git Bash. Do not add `.sh` scripts.
@@ -93,4 +93,4 @@ the PreToolUse hook denies it. A lesson that recurs becomes a check.
 - Conventional commit subjects: `feat:`, `fix:`, `test:`, `eval:`, `docs:`, `chore:`.
   Small commits. Say which subagents did the work.
 - `workspace/` is disposable and gitignored: eval JSON, climb arms, transcripts.
-- End each session with `/handoff`.
+- End each session with `/repo-handoff`.

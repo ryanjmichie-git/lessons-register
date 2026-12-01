@@ -64,4 +64,4 @@ Run `/sprint 01`. Stop at the contract and wait for approval.
 - Never edit holdout files, specs, the rubric or the gate list without my approval.
 - Confirm tool behavior in current docs (`docs-researcher`) before you encode it.
 - Ask before any push, PR, repo setting, or paid `claude -p` run.
-- End with `/handoff`.
+- End with `/repo-handoff`.
