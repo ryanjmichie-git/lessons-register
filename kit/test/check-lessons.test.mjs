@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -584,4 +584,76 @@ test("a configured path spelled with other case than the file is a clear problem
   assert.equal(r.lines.length, 1, r.out);
   assert.ok(r.lines[0].startsWith("Lessons/Team-Lessons.md: "), r.out);
   assert.ok(r.lines[0].includes(LESSONS), r.out);
+});
+
+// Fix round 2 of the sprint 01 evaluation.
+
+test("BUG-008: a case variant of the register, staged or committed beside it, fails", (t) => {
+  const dir = repo(t);
+  git(dir, "config", "core.ignorecase", "false");
+  git(dir, "switch", "-q", "-c", "feature/login");
+  const variant = "lessons/Team-Lessons.md";
+  const oid = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: HEADER + lesson(1) + lesson(2), encoding: "utf8" }).stdout.trim();
+  git(dir, "update-index", "--add", "--cacheinfo", `100644,${oid},${variant}`);
+  assertBranchProblem(check(dir), variant, '"feature/login"');
+  git(dir, "commit", "-q", "-m", "variant");
+  assertBranchProblem(check(dir), variant, '"feature/login"');
+});
+
+test("BUG-009: a register over 1 MiB is read whole: unchanged passes, deleted fails", (t) => {
+  const big = `${HEADER}<!-- ${"x".repeat(1_100_000)} -->\n${lesson(1)}`;
+  const dir = repo(t, { files: { [LESSONS]: big } });
+  git(dir, "switch", "-q", "-c", "feature/cleanup");
+  const unchanged = check(dir);
+  assert.equal(unchanged.code, 0, unchanged.out);
+  git(dir, "rm", "-q", LESSONS);
+  commit(dir);
+  assertBranchProblem(check(dir), LESSONS, '"feature/cleanup"');
+});
+
+test("BUG-009: a git failure is not taken for a deleted register", (t) => {
+  const missingObject = repo(t);
+  const oid = git(missingObject, "rev-parse", `HEAD:${LESSONS}`);
+  git(missingObject, "switch", "-q", "-c", "feature/cleanup");
+  git(missingObject, "rm", "-q", LESSONS);
+  commit(missingObject);
+  const object = join(missingObject, ".git", "objects", oid.slice(0, 2), oid.slice(2));
+  chmodSync(object, 0o666);
+  unlinkSync(object);
+  const r = check(missingObject);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /git could not read/);
+
+  const unreadable = repo(t);
+  git(unreadable, "switch", "-q", "-c", "feature/cleanup");
+  git(unreadable, "rm", "-q", LESSONS);
+  commit(unreadable);
+  git(unreadable, "config", "core.repositoryformatversion", "1");
+  git(unreadable, "config", "extensions.bogus", "x");
+  const r2 = check(unreadable);
+  assert.equal(r2.code, 1, r2.out);
+  assert.match(r2.out, /git could not read/);
+});
+
+test("BUG-010: a lone CR ends a line, as in Markdown", (t) => {
+  const r = checkRegister(t, `${HEADER}${lesson(1).trimEnd()}\r- Always be careful. Source: none.\r`);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(reportedLines(r), [7]);
+  const many = checkRegister(t, HEADER + lessons(41).replaceAll("\n", "\r"));
+  assert.equal(many.code, 1, many.out);
+  assert.match(many.out, /41 lessons/);
+});
+
+test("BUG-011: a root that does not exist fails, even on a lesson/* branch", (t) => {
+  const r = check(tempDir(t), ON_LESSON_BRANCH, [join(tempDir(t), "no such folder")]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /does not exist/);
+});
+
+test("BUG-012: commits but no base and no register file: fail closed", (t) => {
+  const dir = repo(t, { base: "trunk", files: { "README.md": "# App\n" } });
+  git(dir, "switch", "-q", "-c", "feature/readme");
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /no base branch/);
 });

@@ -8,8 +8,8 @@
 // Optional config at <root>/.lessons-register.json: lessonsPath, copies, baseBranch.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { join, normalize, relative, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, normalize, relative, resolve } from "node:path";
 
 const CONFIG = ".lessons-register.json";
 const CAP = 40;
@@ -67,7 +67,7 @@ function checkSpelling(root, files) {
 function checkRegister(text, path) {
   const problems = [];
   let count = 0;
-  text.split(/\r?\n/).forEach((line, index) => {
+  text.split(/\r\n|\r|\n/).forEach((line, index) => {
     if (!LESSON.test(line)) return;
     count += 1;
     const at = line.indexOf(SOURCE);
@@ -86,30 +86,61 @@ function checkRegister(text, path) {
 
 // Replace refs could swap the contents git reports, so they are switched off.
 function git(root, args, encoding = "utf8") {
-  const r = spawnSync("git", ["--no-replace-objects", ...args], { cwd: root, encoding });
+  const r = spawnSync("git", ["--no-replace-objects", ...args], { cwd: root, encoding, maxBuffer: Infinity });
   if (r.error?.code === "ENOENT") throw new Error("check-lessons: git was not found. Install git, or add it to PATH.");
-  return { status: r.status, out: r.stdout ?? "" };
+  return { status: r.status, out: r.stdout ?? "", err: (r.stderr ?? "").trim() };
 }
 
-function blob(root, rev, file) {
-  const r = git(root, ["cat-file", "blob", `${rev}:./${normalize(file).replaceAll("\\", "/")}`], "latin1");
-  return r.status === 0 ? r.out : null;
+const gitPath = (file) => normalize(file).replaceAll("\\", "/");
+
+// The text git stores for a file at rev ("" for the index), or null when it has none.
+// Any other git failure throws, so a broken repo cannot pass for a deleted file.
+function stored(root, rev, file) {
+  const where = rev ? `commit ${rev}` : "the index";
+  const spec = `:(literal)${file}`;
+  const list = rev ? git(root, ["ls-tree", "-z", rev, "--", spec]) : git(root, ["ls-files", "-s", "-z", "--", spec]);
+  if (list.status !== 0) throw new Error(`${file}: git could not read ${where}: ${list.err}`);
+  const entry = list.out.split("\0")[0];
+  if (!entry) return null;
+  const blob = git(root, ["cat-file", "blob", entry.split(/\s/)[rev ? 2 : 1]], "latin1");
+  if (blob.status !== 0) throw new Error(`${file}: git could not read its copy in ${where}: ${blob.err}`);
+  return blob.out;
 }
 
 // Compare contents, not git's diff: ignore rules, index flags and diff drivers
 // are local state that could hide an edit. Line endings do not count.
 function changed(root, mergeBase, file) {
   const text = (version) => (version === null ? null : version.replaceAll("\r\n", "\n"));
-  const base = text(blob(root, mergeBase, file));
-  const versions = [blob(root, "HEAD", file), blob(root, "", file), read(root, file, "latin1")];
+  const base = text(stored(root, mergeBase, file));
+  const versions = [stored(root, "HEAD", file), stored(root, "", file), read(root, file, "latin1")];
   return versions.some((version) => text(version) !== base);
 }
+
+// On a disk that tells case apart, a branch can add Lessons/Team-Lessons.md beside
+// the register; a checkout that ignores case then loads one of the two. So every
+// spelling that git holds, committed or staged, is checked too.
+function spellings(root, mergeBase, files) {
+  const specs = files.map((file) => `:(literal,icase)${file}`);
+  const lists = [
+    git(root, ["diff-tree", "-r", "--name-only", "-z", "--relative", mergeBase, "HEAD", "--", ...specs]),
+    git(root, ["diff-index", "--cached", "-r", "--name-only", "-z", "--relative", mergeBase, "--", ...specs]),
+  ];
+  const failed = lists.find((list) => list.status !== 0);
+  if (failed) throw new Error(`${files[1]}: git could not compare with the base: ${failed.err}`);
+  return [...new Set([...files, ...lists.flatMap((list) => list.out.split("\0").filter(Boolean))])];
+}
+
+const hasGitFolder = (dir) => existsSync(join(dir, ".git")) || (dirname(dir) !== dir && hasGitFolder(dirname(dir)));
 
 function checkBranch(root, config, env) {
   const branch = env.GITHUB_HEAD_REF || git(root, ["branch", "--show-current"]).out.trim();
   if (branch.startsWith("lesson/")) return [];
-  const files = [CONFIG, config.lessonsPath, ...config.copies];
-  if (git(root, ["rev-parse", "--verify", "-q", "HEAD"]).status !== 0) {
+  const files = [CONFIG, config.lessonsPath, ...config.copies].map(gitPath);
+  const head = git(root, ["rev-parse", "--verify", "-q", "HEAD"]);
+  if (head.status !== 0) {
+    if (head.status !== 1 && hasGitFolder(root)) {
+      throw new Error(`${config.lessonsPath}: cannot check the branch rule: git could not read this repository: ${head.err}`);
+    }
     if (!files.some((file) => existsSync(join(root, file)))) return [];
     return [`${config.lessonsPath}: cannot check the branch rule: found no commit in ${root}. Run the check inside a git repository that has at least one commit.`];
   }
@@ -133,10 +164,13 @@ function checkBranch(root, config, env) {
     ];
   }
   const where = branch ? `branch "${branch}"` : "a detached HEAD";
-  return files.filter((file) => changed(root, mergeBase, file)).map((file) => `${file}: changed on ${where}. ${RULE}`);
+  return spellings(root, mergeBase, files)
+    .filter((file) => changed(root, mergeBase, file))
+    .map((file) => `${file}: changed on ${where}. ${RULE}`);
 }
 
 function run(root, env) {
+  if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) return { problems: [`check-lessons: ${root} does not exist or is not a folder.`] };
   try {
     const config = loadConfig(root);
     const spelling = checkSpelling(root, [CONFIG, config.lessonsPath, ...config.copies]);
