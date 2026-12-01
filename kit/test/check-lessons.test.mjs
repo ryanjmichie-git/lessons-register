@@ -706,3 +706,25 @@ test("BUG-017: a root below the repository's top folder fails, on every branch",
     assert.match(r.out, /top folder/);
   }
 });
+
+test("BUG-018: a config path that is absolute, leaves the repository or ends with a slash fails with a clear message", (t) => {
+  const bad = (dir) => [join(dir, LESSONS), `/${LESSONS}`, "C:lessons.md", "../team-lessons.md", "lessons/../../x.md", `${LESSONS}/`, "lessons\\team-lessons.md\\"];
+  for (const key of ["lessonsPath", "copies"]) {
+    for (const index of bad("").keys()) {
+      const dir = tempDir(t);
+      const path = bad(dir)[index];
+      write(dir, ".lessons-register.json", JSON.stringify({ [key]: key === "copies" ? [path] : path }));
+      write(dir, LESSONS, `${HEADER}- Always be careful.\n`);
+      const r = check(dir, ON_LESSON_BRANCH);
+      assert.equal(r.code, 1, `${key} ${path}: ${r.out}`);
+      assert.equal(r.lines.length, 1, `${key} ${path}: ${r.out}`);
+      assert.match(r.lines[0], /^\.lessons-register\.json: .*inside the repository/, `${key} ${path}`);
+    }
+  }
+  for (const path of ["./lessons/team-lessons.md", ".\\lessons\\team-lessons.md"]) {
+    const dir = tempDir(t);
+    write(dir, ".lessons-register.json", JSON.stringify({ lessonsPath: path }));
+    write(dir, LESSONS, `${HEADER}- Always be careful.\n`);
+    assert.deepEqual(reportedLines(check(dir, ON_LESSON_BRANCH)), [6], path);
+  }
+});

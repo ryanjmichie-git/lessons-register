@@ -9,7 +9,7 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, normalize, relative, resolve } from "node:path";
+import { dirname, join, normalize, posix, relative, resolve } from "node:path";
 
 const CONFIG = ".lessons-register.json";
 const CAP = 40;
@@ -18,7 +18,7 @@ const SOURCE = "Source:";
 const SOURCE_FORMS = [/https?:\/\/\w/i, /\b[0-9a-f]{7,40}\b/i, /[\w./\\-]*[./\\][\w./\\-]*:\d+/];
 const RULE = "This file changes only on a lesson/* branch: propose lessons through the propose-lesson skill, and a person approves the pull request.";
 
-const gitPath = (file) => normalize(file).replaceAll("\\", "/");
+const gitPath = (file) => posix.normalize(file.replaceAll("\\", "/"));
 
 function read(root, file, encoding = "utf8") {
   const path = join(root, file);
@@ -52,6 +52,10 @@ function loadConfig(root) {
     throw new Error(`${CONFIG}: expected an object where lessonsPath and baseBranch are non-empty strings and copies is a list of paths.`);
   }
   const merged = { ...config, ...raw };
+  const outside = [merged.lessonsPath, ...merged.copies].find((file) => /^(\/|[a-z]:|\.\.?(\/|$))|\/$/i.test(gitPath(file)));
+  if (outside !== undefined) {
+    throw new Error(`${CONFIG}: "${outside}" must name a file inside the repository, relative to its top folder, such as lessons/team-lessons.md.`);
+  }
   return { ...merged, lessonsPath: gitPath(merged.lessonsPath), copies: merged.copies.map(gitPath) };
 }
 
