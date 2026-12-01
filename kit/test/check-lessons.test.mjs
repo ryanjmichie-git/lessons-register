@@ -789,3 +789,14 @@ test("BUG-023: an 8.3 short name of the register in the config is a clear proble
   assert.equal(r.lines.length, 1, r.out);
   assert.ok(r.lines[0].startsWith(`lessons/${short}: the file on disk is named ${LESSONS}.`), r.out);
 });
+
+test("BUG-021: GIT_DIR in the environment does not make a subfolder look like the top", (t) => {
+  const dir = repo(t, { files: { [`Web/${LESSONS}`]: HEADER + lesson(1), "Web/index.html": "x\n" } });
+  git(dir, "switch", "-q", "-c", "feature/del");
+  git(dir, "rm", "-q", `Web/${LESSONS}`);
+  commit(dir);
+  const r = check(dir, { GIT_DIR: join(dir, ".git") }, [join(dir, "Web")]);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.match(r.out, /top folder/);
+});

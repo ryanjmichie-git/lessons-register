@@ -96,9 +96,13 @@ function checkRegister(bytes, path) {
   return { problems, count };
 }
 
-// Replace refs could swap the contents git reports, so they are switched off.
+// Replace refs could swap the contents git reports, so they are switched off. git finds
+// the repository from the root, as in CI: GIT_DIR or GIT_WORK_TREE in the environment
+// could make a subfolder look like the top.
+const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !["GIT_DIR", "GIT_WORK_TREE"].includes(key.toUpperCase())));
+
 function git(root, args, encoding = "utf8") {
-  const r = spawnSync("git", ["--no-replace-objects", ...args], { cwd: root, encoding, maxBuffer: Infinity });
+  const r = spawnSync("git", ["--no-replace-objects", ...args], { cwd: root, encoding, maxBuffer: Infinity, env: GIT_ENV });
   if (r.error?.code === "ENOENT") throw new Error("check-lessons: git was not found. Install git, or add it to PATH.");
   return { status: r.status, out: r.stdout ?? "", err: (r.stderr ?? "").trim() };
 }
