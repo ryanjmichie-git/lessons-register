@@ -42,6 +42,10 @@ works in PowerShell, cmd and Git Bash. Do not add `.sh` scripts.
 7. **Simplest thing that passes.** Prefer deleting a line to adding one. Every rule
    here encodes something the model can't yet do alone; drop rules that stop earning
    their place (say so in HANDOFF.md first).
+8. **This workflow is the process.** If a plugin or personal skill brings its own
+   (brainstorm docs, plan files, worktrees, code review, branch finishing), the steps
+   above win: the plan is the sprint contract in `harness/`, the review is the
+   `evaluator`, the branch is `feature/NN-<slug>` in this checkout.
 
 ## Hard rules
 
@@ -57,8 +61,9 @@ works in PowerShell, cmd and Git Bash. Do not add `.sh` scripts.
   Codex loads), confirm it in that tool's current docs. Use the `docs-researcher`
   subagent; it writes cited notes to `docs/research/`. Never rely on memory for this.
 - Never run the kit's installer against a real home folder. Tests use temp folders.
-- Do not touch `~/.claude`, `~/.cursor`, `~/.grok` or other repos, except to read
-  them when KICKOFF.md step 0 asks.
+- Do not edit anything under `~/.claude`, `~/.cursor`, `~/.grok` or in other repos;
+  read them only when KICKOFF.md step 0 asks. Exception: the plan and memory files
+  Claude Code itself keeps under `~/.claude`.
 - Ask first before: any push, opening or merging a PR, creating the GitHub repo,
   changing repo settings, any headless `claude -p` run or other paid agent run.
 
