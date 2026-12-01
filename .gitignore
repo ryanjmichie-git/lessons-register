@@ -1,0 +1,9 @@
+# Disposable run output (eval JSON, scratch arms, agentic transcripts)
+workspace/
+# Hook logs and state
+.claude/logs/
+# Personal, per-machine
+.claude/settings.local.json
+CLAUDE.local.md
+node_modules/
+.DS_Store

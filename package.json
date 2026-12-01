@@ -1,0 +1,16 @@
+{
+  "name": "lessons-register",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Guards that keep coding agents from editing their own instruction files, plus a lessons register agents can only propose to.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "verify": "node scripts/dev/check-harness.mjs && node --test && node evals/run.mjs --gate",
+    "test": "node --test",
+    "evals": "node evals/run.mjs",
+    "check:harness": "node scripts/dev/check-harness.mjs"
+  }
+}
