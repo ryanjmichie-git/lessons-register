@@ -1,11 +1,13 @@
-lessons-register, 2026-12-01, branch main; last commit: the scaffold (see git log)
+lessons-register, 2026-12-01, branch main; last commit 92dbc9d (docs: sprint 01 contract for the lesson check, approved)
 ---
-Goal: Run /kickoff — reconcile this repo with the user-level Claude Code setup, confirm the baseline on Windows with Node 24, create the GitHub repo after asking, and get the sprint 1 contract approved.
-Effort: high. Plan mode first: yes; step 0 proposes edits to .claude/ and CLAUDE.md that need approval.
+Goal: Build sprint 1, the lesson check, from the approved contract: run /sprint 01 starting at step 2 (branch), through the evaluator, to a PASS report.
+Plan mode first: no; the contract in harness/sprint-01-contract.md is already approved.
 Done when:
-- The step 0 table is reviewed and the approved edits are committed.
-- npm run verify is green on this machine; npm run evals exits 3 ("not built yet") for both suites.
-- The lessons suite against cursor-agent-swarm's check reads 12/17, critical 5 (if that repo is on this machine).
-- harness/sprint-01-contract.md is approved.
-Don't touch: ~/.claude, ~/.cursor, ~/.grok (read only, in step 0); evals/**/holdout.jsonl; other repos.
-Read first: KICKOFF.md, CLAUDE.md, specs/00-product.md, specs/01-lesson-check.md, evals/README.md
+- npm run evals -- --suite lessons prints lessons/dev: 17/17 pass | critical 0.
+- harness/sprint-01-eval.md (written by the evaluator) says PASS, with holdout 7/7.
+- npm run verify is green and runs the lesson check on this repo's lessons file.
+- docs/decisions/0003-lesson-check-no-base.md records the fail-closed choice.
+- lessons is in evals/gate.json, after the maintainer approves that edit.
+- HANDOFF.md and NEXT_SESSION.md are updated with /repo-handoff.
+Don't touch: evals/**/holdout.jsonl; specs, evals/criteria.md, evals/gate.json and hillclimb/program.md without approval; anything under ~/.claude, ~/.cursor, ~/.grok or in other repos; no push and no pull request without asking.
+Read first: harness/sprint-01-contract.md, specs/01-lesson-check.md, specs/00-product.md, evals/README.md, evals/lessons/dev.jsonl, docs/research/github-actions-refs.md, HANDOFF.md
