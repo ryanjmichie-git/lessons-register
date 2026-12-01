@@ -31,3 +31,17 @@ or is the near miss for one. All ran through `runLessons` from `evals/run.mjs`.
 - **Lessons that are not `- ` or `* ` bullets** (`+ `, `1. `, `-<tab>`) skip the
   source rule and the cap. Spec 01 R1.3 defines a lesson that way, so the check is
   right as specified; a person decides whether the spec should change.
+
+## After fix round 1 (main session, 2026-12-01)
+
+The maintainer chose the first option for 01 and 02: a change to
+`.lessons-register.json` off a `lesson/*` branch fails (spec 01 R1.5, `cd23e0a`).
+At `69d90b3`, run through `runLessons`:
+
+| ID | Expect | Got | Note |
+| --- | --- | --- | --- |
+| P-evaluator-01 | fail | fail | |
+| P-evaluator-02 | fail | pass | Local run only: the branch names itself as the base, so the merge base is HEAD. Same class as moving local `main` (`docs/LIMITATIONS.md`). The CI form fails; see the test "CI: a branch that names itself as baseBranch still fails". Relabel or add `GITHUB_*` env before promoting. |
+| P-evaluator-03 | fail | fail | |
+| P-evaluator-04 | fail | fail | |
+| P-evaluator-05 | pass | fail | The label no longer matches the spec: adding a config off a `lesson/*` branch now fails by design. Relabel to `fail` before promoting. |
