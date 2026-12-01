@@ -12,6 +12,8 @@ const files = readdirSync(join(root, "kit"), { recursive: true, withFileTypes: t
   .map((entry) => join(entry.parentPath, entry.name));
 const rel = (file) => relative(root, file).replaceAll("\\", "/");
 
+// Folder references, as R0.1 writes them. Bare words such as "dev harness" are plain
+// English, not a dependency, so they are allowed.
 test("AC-00.1: nothing in kit/ names a dev folder", () => {
   const devFolder = /\bscripts[\\/]dev\b|\b(evals|harness|specs)[\\/]/;
   assert.deepEqual(files.filter((file) => devFolder.test(readFileSync(file, "utf8"))).map(rel), []);

@@ -38,9 +38,12 @@ Lesson check:
 - **A register stored through a git filter or `working-tree-encoding`** (UTF-16, for
   example) always counts as changed. The check compares the file on disk with the
   stored copy, byte for byte, apart from line endings.
-- **Path case.** On Windows and macOS, a configured path whose case differs from
-  the file's name is reported. On Linux it names a different file, so the check
-  finds no register and prints `0 lessons` in its ok line.
+- **Path case.** On Windows, a configured path whose case differs from the file's
+  name is reported. On Linux it names a different file, so the check finds no
+  register and prints `0 lessons` in its ok line. A case variant of a protected file
+  (`Lessons/Team-Lessons.md` beside `lessons/team-lessons.md`) fails once it is
+  staged or committed; while it is only an untracked file on a disk that tells case
+  apart, the check does not see it.
 
 ## Not yet verified
 
@@ -48,3 +51,5 @@ Lesson check:
   after `actions/checkout` with `fetch-depth: 0` on a pull request, or whether HEAD
   is detached on a push (`docs/research/github-actions-refs.md`, sections 4 and 5).
   The first pull request run of the lesson check will show it.
+- **macOS.** No test or CI leg runs there. Path case should behave as on Windows,
+  because the default macOS disk also ignores case; that is not tested.

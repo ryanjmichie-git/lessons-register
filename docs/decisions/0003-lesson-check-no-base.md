@@ -32,6 +32,9 @@ tried and how to fix it: fetch the base branch, set `baseBranch` in
   base, the check cannot tell a register that never existed from one this branch
   deleted.
 - **git not installed:** exit 1 with a line that says git was not found.
+- **git cannot read the repository or a stored file** (an unknown repository
+  format, a missing object): exit 1 and say so. A git failure never counts as "the
+  file is not there".
 - **A `lesson/*` branch:** the branch rule allows the change, so the check does not
   look for a base.
 
@@ -59,5 +62,6 @@ What we give up: a repo whose base branch is `master` or `trunk` fails until it 
 `kit/test/check-lessons.test.mjs`: "no base branch found: fail closed, name the bases
 tried and how to fix it", "a lesson/* branch needs no base", "a register with no git
 history fails closed and says what to do", "no register and no git history: nothing
-to check", "a repo with no commit and no register: nothing to check" and "git not
-found: say so".
+to check", "a repo with no commit and no register: nothing to check", "git not
+found: say so", "BUG-009: a git failure is not taken for a deleted register" and
+"BUG-012: commits but no base and no register file: fail closed".
