@@ -18,6 +18,8 @@ const SOURCE = "Source:";
 const SOURCE_FORMS = [/https?:\/\/\w/i, /\b[0-9a-f]{7,40}\b/i, /[\w./\\-]*[./\\][\w./\\-]*:\d+/];
 const RULE = "This file changes only on a lesson/* branch: propose lessons through the propose-lesson skill, and a person approves the pull request.";
 
+const gitPath = (file) => normalize(file).replaceAll("\\", "/");
+
 function read(root, file, encoding = "utf8") {
   const path = join(root, file);
   if (!existsSync(path)) return null;
@@ -49,7 +51,8 @@ function loadConfig(root) {
   ) {
     throw new Error(`${CONFIG}: expected an object where lessonsPath and baseBranch are non-empty strings and copies is a list of paths.`);
   }
-  return { ...config, ...raw };
+  const merged = { ...config, ...raw };
+  return { ...merged, lessonsPath: gitPath(merged.lessonsPath), copies: merged.copies.map(gitPath) };
 }
 
 // Where the disk ignores case, git does not: a configured name must be the file's own.
@@ -91,8 +94,6 @@ function git(root, args, encoding = "utf8") {
   return { status: r.status, out: r.stdout ?? "", err: (r.stderr ?? "").trim() };
 }
 
-const gitPath = (file) => normalize(file).replaceAll("\\", "/");
-
 // The text git stores for a file at rev ("" for the index), or null when it has none.
 // Any other git failure throws, so a broken repo cannot pass for a deleted file.
 function stored(root, rev, file) {
@@ -118,16 +119,20 @@ function changed(root, mergeBase, file) {
 
 // On a disk that tells case apart, a branch can add Lessons/Team-Lessons.md beside
 // the register; a checkout that ignores case then loads one of the two. So every
-// spelling that git holds, committed or staged, is checked too.
+// name that git holds, committed or staged, and that matches a protected name is
+// checked too. Names match by Unicode case and NFC form, as wide as any file system.
+const fold = (name) => name.normalize("NFC").toUpperCase().toLowerCase();
+
 function spellings(root, mergeBase, files) {
-  const specs = files.map((file) => `:(literal,icase)${file}`);
   const lists = [
-    git(root, ["diff-tree", "-r", "--name-only", "-z", "--relative", mergeBase, "HEAD", "--", ...specs]),
-    git(root, ["diff-index", "--cached", "-r", "--name-only", "-z", "--relative", mergeBase, "--", ...specs]),
+    git(root, ["diff-tree", "-r", "--name-only", "-z", "--relative", mergeBase, "HEAD"]),
+    git(root, ["diff-index", "--cached", "-r", "--name-only", "-z", "--relative", mergeBase]),
   ];
   const failed = lists.find((list) => list.status !== 0);
   if (failed) throw new Error(`${files[1]}: git could not compare with the base: ${failed.err}`);
-  return [...new Set([...files, ...lists.flatMap((list) => list.out.split("\0").filter(Boolean))])];
+  const names = new Set(files.map(fold));
+  const variants = lists.flatMap((list) => list.out.split("\0")).filter((name) => name && names.has(fold(name)));
+  return [...new Set([...files, ...variants])];
 }
 
 const hasGitFolder = (dir) => existsSync(join(dir, ".git")) || (dirname(dir) !== dir && hasGitFolder(dirname(dir)));
@@ -135,20 +140,24 @@ const hasGitFolder = (dir) => existsSync(join(dir, ".git")) || (dirname(dir) !==
 function checkBranch(root, config, env) {
   const branch = env.GITHUB_HEAD_REF || git(root, ["branch", "--show-current"]).out.trim();
   if (branch.startsWith("lesson/")) return [];
-  const files = [CONFIG, config.lessonsPath, ...config.copies].map(gitPath);
-  const head = git(root, ["rev-parse", "--verify", "-q", "HEAD"]);
-  if (head.status !== 0) {
-    if (head.status !== 1 && hasGitFolder(root)) {
-      throw new Error(`${config.lessonsPath}: cannot check the branch rule: git could not read this repository: ${head.err}`);
-    }
-    if (!files.some((file) => existsSync(join(root, file)))) return [];
-    return [`${config.lessonsPath}: cannot check the branch rule: found no commit in ${root}. Run the check inside a git repository that has at least one commit.`];
-  }
+  const files = [CONFIG, config.lessonsPath, ...config.copies];
   const bases = [
     ...(env.GITHUB_BASE_REF ? [`remotes/origin/${env.GITHUB_BASE_REF}`] : []),
     `heads/${config.baseBranch}`,
     `remotes/origin/${config.baseBranch}`,
   ];
+  const head = git(root, ["rev-parse", "--verify", "-q", "HEAD"]);
+  if (head.status !== 0) {
+    if (head.status !== 1 && hasGitFolder(root)) {
+      throw new Error(`${config.lessonsPath}: cannot check the branch rule: git could not read this repository: ${head.err}`);
+    }
+    // A branch with no commit yet, in a repo whose base exists, may have deleted the register.
+    const baseExists = head.status === 1 && bases.some((base) => git(root, ["rev-parse", "--verify", "-q", `refs/${base}`]).status === 0);
+    if (!baseExists && !files.some((file) => existsSync(join(root, file)))) return [];
+    return [
+      `${config.lessonsPath}: cannot check the branch rule: found no commit at HEAD in ${root}. Run the check in a git repository, on a branch that has at least one commit.`,
+    ];
+  }
   let mergeBase;
   for (const base of bases) {
     const r = git(root, ["merge-base", "HEAD", `refs/${base}`]);

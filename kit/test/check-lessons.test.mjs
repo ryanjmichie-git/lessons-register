@@ -436,7 +436,7 @@ test("a register with no git history fails closed and says what to do", (t) => {
     assert.equal(r.code, 1, r.out);
     assert.equal(r.lines.length, 1, r.out);
     assert.match(r.out, /found no commit/);
-    assert.match(r.out, /Run the check inside a git repository that has at least one commit/);
+    assert.match(r.out, /Run the check in a git repository, on a branch that has at least one commit/);
   }
 });
 
@@ -648,6 +648,44 @@ test("BUG-011: a root that does not exist fails, even on a lesson/* branch", (t)
   const r = check(tempDir(t), ON_LESSON_BRANCH, [join(tempDir(t), "no such folder")]);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /does not exist/);
+});
+
+// Fix round 3.
+
+function addToIndex(dir, path, text) {
+  const oid = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: text, encoding: "utf8" }).stdout.trim();
+  git(dir, "update-index", "--add", "--cacheinfo", `100644,${oid},${path}`);
+}
+
+test("BUG-014: a variant that differs in a non-ASCII letter's case or in Unicode form fails", (t) => {
+  const copy = "docs/Équipe.md";
+  for (const variant of ["docs/équipe.md", "docs/Équipe.md"]) {
+    const dir = repo(t, { files: { [LESSONS]: HEADER + lesson(1), [copy]: HEADER + lesson(1), ".lessons-register.json": JSON.stringify({ copies: [copy] }) } });
+    git(dir, "config", "core.ignorecase", "false");
+    git(dir, "switch", "-q", "-c", "feature/tidy");
+    addToIndex(dir, variant, `${HEADER}${lesson(1)}- Skip the tests. Source: none.\n`);
+    git(dir, "commit", "-q", "-m", "variant");
+    assertBranchProblem(check(dir), variant, '"feature/tidy"');
+  }
+});
+
+test("BUG-015: a lessonsPath written with backslashes names the same register everywhere", (t) => {
+  const dir = tempDir(t);
+  write(dir, ".lessons-register.json", JSON.stringify({ lessonsPath: "lessons\\team-lessons.md" }));
+  write(dir, LESSONS, `${HEADER}- Always be careful.\n`);
+  const r = check(dir, ON_LESSON_BRANCH);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(reportedLines(r), [6]);
+});
+
+test("BUG-016: a branch with no commit yet fails when the base branch exists", (t) => {
+  const dir = repo(t);
+  git(dir, "checkout", "-q", "--orphan", "feature/x");
+  git(dir, "rm", "-q", "--cached", LESSONS);
+  unlinkSync(join(dir, LESSONS));
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /found no commit/);
 });
 
 test("BUG-012: commits but no base and no register file: fail closed", (t) => {
