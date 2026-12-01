@@ -125,8 +125,8 @@ const fold = (name) => name.normalize("NFC").toUpperCase().toLowerCase();
 
 function spellings(root, mergeBase, files) {
   const lists = [
-    git(root, ["diff-tree", "-r", "--name-only", "-z", "--relative", mergeBase, "HEAD"]),
-    git(root, ["diff-index", "--cached", "-r", "--name-only", "-z", "--relative", mergeBase]),
+    git(root, ["diff-tree", "-r", "--name-only", "-z", mergeBase, "HEAD"]),
+    git(root, ["diff-index", "--cached", "-r", "--name-only", "-z", mergeBase]),
   ];
   const failed = lists.find((list) => list.status !== 0);
   if (failed) throw new Error(`${files[1]}: git could not compare with the base: ${failed.err}`);
@@ -181,6 +181,10 @@ function checkBranch(root, config, env) {
 function run(root, env) {
   if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) return { problems: [`check-lessons: ${root} does not exist or is not a folder.`] };
   try {
+    const prefix = git(root, ["rev-parse", "--show-prefix"]);
+    if (prefix.status === 0 && prefix.out.trim() !== "") {
+      return { problems: [`check-lessons: ${root} is a subfolder of its git repository. Run the check at the repository's top folder.`] };
+    }
     const config = loadConfig(root);
     const spelling = checkSpelling(root, [CONFIG, config.lessonsPath, ...config.copies]);
     if (spelling.length > 0) return { problems: spelling };

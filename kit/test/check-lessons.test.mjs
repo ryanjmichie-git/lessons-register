@@ -694,3 +694,15 @@ test("BUG-012: commits but no base and no register file: fail closed", (t) => {
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /no base branch/);
 });
+
+// Fix round 4.
+
+test("BUG-017: a root below the repository's top folder fails, on every branch", (t) => {
+  const dir = repo(t, { files: { [`Web/${LESSONS}`]: HEADER + lesson(1) } });
+  for (const env of [{}, ON_LESSON_BRANCH]) {
+    const r = check(dir, env, [join(dir, "Web")]);
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.lines.length, 1, r.out);
+    assert.match(r.out, /top folder/);
+  }
+});
