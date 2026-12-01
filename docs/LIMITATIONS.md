@@ -27,6 +27,10 @@ Lesson check (`kit/bin/check-lessons.mjs`):
   or a word made only of the letters a–f such as `defaced`, passes as a commit hash.
 - **Line endings do not count as a change.** A file that differs only in CRLF
   versus LF passes.
+- **The root must be the repository's top folder.** Run in a subfolder, the check
+  fails with one line. Paths in `.lessons-register.json` are relative to that
+  folder: an absolute path, one that leads outside the repository or one that ends
+  with a slash fails with one line.
 
 ## Real constraints
 
@@ -35,9 +39,10 @@ Lesson check:
 - **It needs git history.** With no base branch, it fails (ADR 0003). A repo whose
   base branch is not `main` needs `baseBranch` in `.lessons-register.json`, and CI
   needs `fetch-depth: 0`. In a folder without git, it fails when a register exists.
-- **A register stored through a git filter or `working-tree-encoding`** (UTF-16, for
-  example) always counts as changed. The check compares the file on disk with the
-  stored copy, byte for byte, apart from line endings.
+- **The register must be UTF-8 text.** A register saved as UTF-16 or in another
+  encoding fails with one line that says so. A register stored through a git filter
+  or `working-tree-encoding` always counts as changed: the check compares the file
+  on disk with the stored copy, byte for byte, apart from line endings.
 - **Path case.** On Windows, a configured path whose case differs from the file's
   name is reported. On Linux it names a different file, so the check finds no
   register and prints `0 lessons` in its ok line. A variant of a protected name

@@ -1,7 +1,8 @@
 # 0003 — The lesson check fails closed when it finds no base
 
 Date: 2026-12-01. Status: accepted. Amended the same day after the sprint 01
-evaluation (BUG-004, BUG-005): what happens with no commit, no register, or no git.
+evaluation (BUG-004, BUG-005, BUG-019): what happens with no commit, no register, or
+no git.
 
 ## Context
 
@@ -27,10 +28,9 @@ tried and how to fix it: fetch the base branch, set `baseBranch` in
 - **No commit at HEAD** (a folder that is not a git repository, a repo before its
   first commit, or a new orphan branch): exit 1 with one line that says the check
   found no commit and must run on a branch that has one. If neither the register, a
-  copy nor the config exists, and no base branch exists either, the check passes.
-  That misses a register deleted on a new orphan branch in a repo where no base
-  resolves (BUG-019 of the sprint 01 evaluation, open). When the base branch
-  exists, a branch with no commit fails even without a register: it may have
+  copy nor the config exists, and the repo has no commit at all (or the folder is
+  not a git repository), the check passes. In a repo that has commits, a branch
+  with no commit fails even without a register, with or without a base: it may have
   deleted it.
 - **A repo with commits, no base and no register file:** still exit 1. Without the
   base, the check cannot tell a register that never existed from one this branch
@@ -68,5 +68,6 @@ tried and how to fix it", "a lesson/* branch needs no base", "a register with no
 history fails closed and says what to do", "no register and no git history: nothing
 to check", "a repo with no commit and no register: nothing to check", "git not
 found: say so", "BUG-009: a git failure is not taken for a deleted register",
-"BUG-012: commits but no base and no register file: fail closed" and "BUG-016: a
-branch with no commit yet fails when the base branch exists".
+"BUG-012: commits but no base and no register file: fail closed", "BUG-016: a
+branch with no commit yet fails when the base branch exists" and "BUG-019: a branch
+with no commit yet fails in a repo that has commits, even with no base".
