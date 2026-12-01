@@ -37,3 +37,18 @@ context, instructions for judgment.
 
 `tests/dev-hooks.test.mjs`; `scripts/dev/check-harness.mjs` checks that every hook
 script exists.
+
+## Amended 2026-12-01 (kickoff step 0)
+
+Checked against a maintainer's user-level setup and the docs
+(`docs/research/claude-code-precedence.md`). Changes to the rules above:
+
+- Shell rules now exist for both shell tools. A `Bash(...)` rule does not cover the
+  PowerShell tool, so every `ask` and `deny` shell rule has a `PowerShell(...)` twin.
+- `ask` also covers what runs the gate: `scripts/dev/**`, `package.json`, `.github/**`.
+- `ask` also covers user-level instruction and config files (`~/.claude/CLAUDE.md`,
+  settings, skills, agents, commands, hooks, rules; `~/.cursor`, `~/.grok`). Remove
+  these rules when the kit's own guard is installed at user level (spec 04).
+- Seen live: an edit to a holdout file is refused by the `deny` rule with a generic
+  message, and the hook's reason is not shown. The hook's holdout branch is the
+  backstop if that rule is ever removed.
