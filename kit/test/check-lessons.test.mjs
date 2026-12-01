@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -174,4 +174,250 @@ test("a config with the wrong types fails with a clear message", (t) => {
     assert.equal(r.code, 1, `${JSON.stringify(config)}: ${r.out}`);
     assert.match(r.lines[0], /^\.lessons-register\.json: /);
   }
+});
+
+// R1.5–R1.7: the branch rule, in temp git repos whose paths have a space.
+
+function git(cwd, ...args) {
+  const r = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], {
+    cwd,
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 0, `git ${args.join(" ")}: ${r.stderr}`);
+  return r.stdout.trim();
+}
+
+function commit(dir) {
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "--allow-empty", "-m", "step");
+}
+
+function repo(t, { base = "main", files = { [LESSONS]: HEADER + lesson(1) } } = {}) {
+  const dir = join(tempDir(t), "my repo");
+  mkdirSync(dir);
+  git(dir, "init", "-q", "-b", base);
+  for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
+  commit(dir);
+  return dir;
+}
+
+function clone(dir) {
+  const copy = join(dirname(dir), "my clone");
+  git(dirname(dir), "clone", "-q", "--no-local", dir, copy);
+  return copy;
+}
+
+const addLesson = (dir, rel = LESSONS) => appendFileSync(join(dir, rel), lesson(2));
+
+function assertBranchProblem(r, path, where) {
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.ok(r.lines[0].startsWith(`${path}: `), r.out);
+  assert.ok(r.lines[0].includes(where), r.out);
+  assert.match(r.out, /lesson\/\*/);
+  assert.match(r.out, /propose-lesson/);
+}
+
+test("an uncommitted lesson edit on a feature branch fails", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "feature/login");
+  addLesson(dir);
+  assertBranchProblem(check(dir), LESSONS, '"feature/login"');
+});
+
+test("a committed lesson edit on a feature branch fails (the review gap)", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "feature/login");
+  addLesson(dir);
+  commit(dir);
+  assertBranchProblem(check(dir), LESSONS, '"feature/login"');
+});
+
+test("a lesson edit on a lesson/* branch passes, committed or not", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "lesson/run-tests");
+  addLesson(dir);
+  assert.equal(check(dir).code, 0);
+  commit(dir);
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("the base branch passes after a lesson branch is merged", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "lesson/run-tests");
+  addLesson(dir);
+  commit(dir);
+  git(dir, "switch", "-q", "main");
+  git(dir, "merge", "-q", "--no-ff", "--no-edit", "lesson/run-tests");
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("an uncommitted lesson edit on the base branch fails", (t) => {
+  const dir = repo(t);
+  addLesson(dir);
+  assertBranchProblem(check(dir), LESSONS, '"main"');
+});
+
+test("only a branch name that starts with lesson/ counts", (t) => {
+  for (const branch of ["lessons/typo", "Lesson/upper", "feature/lesson/x"]) {
+    const dir = repo(t);
+    git(dir, "switch", "-q", "-c", branch);
+    addLesson(dir);
+    commit(dir);
+    assertBranchProblem(check(dir), LESSONS, `"${branch}"`);
+  }
+});
+
+test("a detached HEAD is not a lesson branch", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "lesson/run-tests");
+  addLesson(dir);
+  commit(dir);
+  git(dir, "checkout", "-q", "--detach");
+  assertBranchProblem(check(dir), LESSONS, "detached HEAD");
+});
+
+test("a new register that is not tracked yet counts as a change", (t) => {
+  const dir = repo(t, { files: { "README.md": "# App\n" } });
+  git(dir, "switch", "-q", "-c", "feature/login");
+  write(dir, LESSONS, HEADER + lesson(1));
+  assertBranchProblem(check(dir), LESSONS, '"feature/login"');
+});
+
+test("deleting the register counts as a change", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "feature/cleanup");
+  unlinkSync(join(dir, LESSONS));
+  commit(dir);
+  assertBranchProblem(check(dir), LESSONS, '"feature/cleanup"');
+});
+
+test("feature work that does not touch the register passes", (t) => {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", "feature/readme");
+  write(dir, "README.md", "# App\n");
+  commit(dir);
+  write(dir, "notes.md", "draft\n");
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("a repo with no register at all passes", (t) => {
+  const dir = repo(t, { files: { "README.md": "# App\n" } });
+  git(dir, "switch", "-q", "-c", "feature/readme");
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("a configured copy changes only on a lesson/* branch", (t) => {
+  const copy = ".cursor/rules/team lessons.mdc";
+  const files = { [LESSONS]: HEADER + lesson(1), [copy]: HEADER + lesson(1), ".lessons-register.json": JSON.stringify({ copies: [copy] }) };
+  const feature = repo(t, { files });
+  git(feature, "switch", "-q", "-c", "feature/login");
+  addLesson(feature, copy);
+  commit(feature);
+  assertBranchProblem(check(feature), copy, '"feature/login"');
+
+  const approved = repo(t, { files });
+  git(approved, "switch", "-q", "-c", "lesson/run-tests");
+  addLesson(approved, copy);
+  const r = check(approved);
+  assert.equal(r.code, 0, r.out);
+});
+
+function ciCheckout(t, branch) {
+  const dir = repo(t);
+  git(dir, "switch", "-q", "-c", branch);
+  addLesson(dir);
+  commit(dir);
+  git(dir, "switch", "-q", "main");
+  const ci = clone(dir);
+  git(ci, "checkout", "-q", "--detach", "origin/main");
+  git(ci, "merge", "-q", "--no-ff", "--no-edit", `origin/${branch}`);
+  return check(ci, { GITHUB_ACTIONS: "true", GITHUB_HEAD_REF: branch, GITHUB_BASE_REF: "main" });
+}
+
+test("CI: the branch name comes from GITHUB_HEAD_REF on a detached merge commit", (t) => {
+  assertBranchProblem(ciCheckout(t, "feature/login"), LESSONS, '"feature/login"');
+  const r = ciCheckout(t, "lesson/run-tests");
+  assert.equal(r.code, 0, r.out);
+});
+
+test("CI: GITHUB_BASE_REF picks origin/<base>, not the local branch", (t) => {
+  const dir = clone(repo(t));
+  git(dir, "switch", "-q", "-c", "feature/login");
+  addLesson(dir);
+  commit(dir);
+  git(dir, "switch", "-q", "main");
+  git(dir, "merge", "-q", "--ff-only", "feature/login");
+  git(dir, "switch", "-q", "feature/login");
+  assert.equal(check(dir).code, 0, "local main already has the edit, so the local diff is empty");
+  assertBranchProblem(check(dir, { GITHUB_HEAD_REF: "feature/login", GITHUB_BASE_REF: "main" }), LESSONS, '"feature/login"');
+});
+
+test("empty GITHUB_HEAD_REF and GITHUB_BASE_REF count as unset", (t) => {
+  const empty = { GITHUB_HEAD_REF: "", GITHUB_BASE_REF: "" };
+  const approved = repo(t);
+  git(approved, "switch", "-q", "-c", "lesson/run-tests");
+  addLesson(approved);
+  assert.equal(check(approved, empty).code, 0);
+  const feature = repo(t);
+  git(feature, "switch", "-q", "-c", "feature/login");
+  addLesson(feature);
+  assertBranchProblem(check(feature, empty), LESSONS, '"feature/login"');
+});
+
+test("with no local base branch, origin/<base> is the base", (t) => {
+  const dir = clone(repo(t));
+  git(dir, "switch", "-q", "-c", "feature/login");
+  addLesson(dir);
+  commit(dir);
+  git(dir, "branch", "-q", "-D", "main");
+  assertBranchProblem(check(dir), LESSONS, '"feature/login"');
+});
+
+test("baseBranch in the config names the base branch", (t) => {
+  const files = { [LESSONS]: HEADER + lesson(1), ".lessons-register.json": JSON.stringify({ baseBranch: "trunk" }) };
+  const dir = repo(t, { base: "trunk", files });
+  assert.equal(check(dir).code, 0);
+  git(dir, "switch", "-q", "-c", "feature/login");
+  addLesson(dir);
+  assertBranchProblem(check(dir), LESSONS, '"feature/login"');
+  git(dir, "switch", "-q", "-c", "lesson/run-tests");
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+// R1.6: no base found fails closed (docs/decisions/0003-lesson-check-no-base.md).
+
+test("no base branch found: fail closed, name the bases tried and how to fix it", (t) => {
+  const dir = repo(t, { base: "trunk" });
+  git(dir, "switch", "-q", "-c", "feature/readme");
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.ok(r.lines[0].startsWith(`${LESSONS}: `), r.out);
+  assert.match(r.out, /no base branch/);
+  assert.match(r.out, /main, origin\/main/);
+  assert.match(r.out, /fetch-depth: 0/);
+  assert.match(r.out, /baseBranch/);
+  assert.match(check(dir, { GITHUB_BASE_REF: "develop" }).out, /origin\/develop, main, origin\/main/);
+});
+
+test("a lesson/* branch needs no base", (t) => {
+  const dir = repo(t, { base: "trunk" });
+  git(dir, "switch", "-q", "-c", "lesson/run-tests");
+  addLesson(dir);
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+});
+
+test("a folder that is not a git repository fails closed", (t) => {
+  const dir = tempDir(t);
+  write(dir, LESSONS, HEADER + lesson(1));
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /not a git repository/);
 });
