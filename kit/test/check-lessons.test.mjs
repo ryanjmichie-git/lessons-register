@@ -593,8 +593,7 @@ test("BUG-008: a case variant of the register, staged or committed beside it, fa
   git(dir, "config", "core.ignorecase", "false");
   git(dir, "switch", "-q", "-c", "feature/login");
   const variant = "lessons/Team-Lessons.md";
-  const oid = spawnSync("git", ["hash-object", "-w", "--stdin"], { cwd: dir, input: HEADER + lesson(1) + lesson(2), encoding: "utf8" }).stdout.trim();
-  git(dir, "update-index", "--add", "--cacheinfo", `100644,${oid},${variant}`);
+  addToIndex(dir, variant, HEADER + lesson(1) + lesson(2));
   assertBranchProblem(check(dir), variant, '"feature/login"');
   git(dir, "commit", "-q", "-m", "variant");
   assertBranchProblem(check(dir), variant, '"feature/login"');
