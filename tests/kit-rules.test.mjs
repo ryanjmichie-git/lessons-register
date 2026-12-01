@@ -13,7 +13,7 @@ const files = readdirSync(join(root, "kit"), { recursive: true, withFileTypes: t
 const rel = (file) => relative(root, file).replaceAll("\\", "/");
 
 test("AC-00.1: nothing in kit/ names a dev folder", () => {
-  const devFolder = /\b(scripts[\\/]dev|evals|harness|specs)[\\/]/;
+  const devFolder = /\bscripts[\\/]dev\b|\b(evals|harness|specs)[\\/]/;
   assert.deepEqual(files.filter((file) => devFolder.test(readFileSync(file, "utf8"))).map(rel), []);
 });
 

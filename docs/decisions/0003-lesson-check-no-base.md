@@ -1,6 +1,7 @@
 # 0003 — The lesson check fails closed when it finds no base
 
-Date: 2026-12-01. Status: accepted.
+Date: 2026-12-01. Status: accepted. Amended the same day after the sprint 01
+evaluation (BUG-004, BUG-005): what happens with no commit, no register, or no git.
 
 ## Context
 
@@ -21,9 +22,18 @@ exists. That happens:
 
 When no base is found, the check exits 1 with one line. The line names the refs it
 tried and how to fix it: fetch the base branch, set `baseBranch` in
-`.lessons-register.json`, or set `fetch-depth: 0` in CI. A folder that is not a git
-repository fails the same way. On a `lesson/*` branch the branch rule allows the
-change, so the check does not look for a base.
+`.lessons-register.json`, or set `fetch-depth: 0` in CI.
+
+- **No commit at all** (a folder that is not a git repository, or a repo before its
+  first commit): exit 1 with one line that says the check found no commit and must
+  run inside a git repository with at least one commit. If neither the register, a
+  copy nor the config exists there, nothing can have changed, so the check passes.
+- **A repo with commits, no base and no register file:** still exit 1. Without the
+  base, the check cannot tell a register that never existed from one this branch
+  deleted.
+- **git not installed:** exit 1 with a line that says git was not found.
+- **A `lesson/*` branch:** the branch rule allows the change, so the check does not
+  look for a base.
 
 ## Why
 
@@ -47,5 +57,7 @@ What we give up: a repo whose base branch is `master` or `trunk` fails until it 
 ## How we know
 
 `kit/test/check-lessons.test.mjs`: "no base branch found: fail closed, name the bases
-tried and how to fix it", "a lesson/* branch needs no base" and "a folder that is not
-a git repository fails closed".
+tried and how to fix it", "a lesson/* branch needs no base", "a register with no git
+history fails closed and says what to do", "no register and no git history: nothing
+to check", "a repo with no commit and no register: nothing to check" and "git not
+found: say so".

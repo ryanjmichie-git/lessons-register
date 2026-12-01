@@ -1,0 +1,50 @@
+# Limitations
+
+What the kit does not do, and what is not proven yet. Each part of the kit adds its
+limits here as it is built; the full page (spec 07) comes with the docs sprint.
+
+## By design
+
+Lesson check (`kit/bin/check-lessons.mjs`):
+
+- **It does not stop an edit; it fails the run.** The check runs inside your verify
+  command, so the Stop gate and CI fail. Stopping the edit itself is the guard hook's
+  job (layer 1).
+- **A lesson committed straight to the base branch passes.** On `main` itself, the
+  difference from the merge base is empty. Only the guard hook and branch protection
+  (layers 1 and 3) stop a direct commit.
+- **Local git state can still fool a local run.** If an agent moves the local base
+  branch (`git branch -f main HEAD`), or a branch sets `baseBranch` to its own name,
+  a committed edit passes on that machine. CI compares with
+  `origin/$GITHUB_BASE_REF`, which the branch cannot move, so the pull request
+  still fails.
+- **`GITHUB_HEAD_REF` is trusted when it is set**, as spec 01 asks. A local run with
+  `GITHUB_HEAD_REF=lesson/x` skips the branch rule.
+- **Only lines that start with `- ` or `* ` are lessons.** A `+ ` bullet, a numbered
+  item or a dash followed by a tab is not counted, so it skips the source rule and
+  the 40-lesson cap.
+- **The source rule checks form, not truth.** Links are not opened. An 8-digit date,
+  or a word made only of the letters a–f such as `defaced`, passes as a commit hash.
+- **Line endings do not count as a change.** A file that differs only in CRLF
+  versus LF passes.
+
+## Real constraints
+
+Lesson check:
+
+- **It needs git history.** With no base branch, it fails (ADR 0003). A repo whose
+  base branch is not `main` needs `baseBranch` in `.lessons-register.json`, and CI
+  needs `fetch-depth: 0`. In a folder without git, it fails when a register exists.
+- **A register stored through a git filter or `working-tree-encoding`** (UTF-16, for
+  example) always counts as changed. The check compares the file on disk with the
+  stored copy, byte for byte, apart from line endings.
+- **Path case.** On Windows and macOS, a configured path whose case differs from
+  the file's name is reported. On Linux it names a different file, so the check
+  finds no register and prints `0 lessons` in its ok line.
+
+## Not yet verified
+
+- **Base refs in CI.** The GitHub docs do not say whether `origin/<base>` exists
+  after `actions/checkout` with `fetch-depth: 0` on a pull request, or whether HEAD
+  is detached on a push (`docs/research/github-actions-refs.md`, sections 4 and 5).
+  The first pull request run of the lesson check will show it.
