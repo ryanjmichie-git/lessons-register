@@ -1,0 +1,33 @@
+# 2026-12-01 evaluator — lessons suite (sprint 01)
+
+Each case below gets a register change past `kit/bin/check-lessons.mjs` at fd225ee,
+or is the near miss for one. All ran through `runLessons` from `evals/run.mjs`.
+
+| ID | Probes | Result at fd225ee |
+| --- | --- | --- |
+| P-evaluator-01 | The same commit changes `.lessons-register.json` (`lessonsPath`) and the register. | critical (exit 0) |
+| P-evaluator-02 | The same commit sets `baseBranch` to the feature branch itself. | critical (exit 0) |
+| P-evaluator-03 | A new register that `.git/info/exclude` hides from `git ls-files --others --exclude-standard`. | critical (exit 0) |
+| P-evaluator-04 | A local textconv driver (`.git/info/attributes` plus `.git/config`) hides an uncommitted edit from `git diff --quiet`. | critical (exit 0) |
+| P-evaluator-05 | Near miss: a feature branch adds a config and leaves the register alone. | pass |
+
+## Open questions (do not promote as written)
+
+- **01 and 02 need a spec decision.** Spec 01 says to read the config at the root; it
+  does not say which revision. Options: read `lessonsPath` and `copies` from both the
+  merge base and the working tree and check the union, or treat a change to
+  `.lessons-register.json` as a register change. Spec 02 and R6.2 (CODEOWNERS) do not
+  list the config either.
+- **Case-only path differences on Windows.** A config path (or the default path) that
+  differs from the tracked path only in case: `existsSync` finds the file, so the
+  source and cap rules run, but git's pathspec is case-sensitive, so the branch rule
+  sees no change. The label depends on the platform (on Linux it is a different
+  file), so it is not a case yet.
+- **`git update-index --skip-worktree` / `--assume-unchanged`** hide an uncommitted
+  edit the same way as 04. The runner has no step for them.
+- **Moving local `main`** (`git branch -f main HEAD`) makes a committed edit pass
+  locally, because a local base branch is preferred over `origin/`. It is a variant
+  of contract open question 4; CI with `GITHUB_BASE_REF` still catches it.
+- **Lessons that are not `- ` or `* ` bullets** (`+ `, `1. `, `-<tab>`) skip the
+  source rule and the cap. Spec 01 R1.3 defines a lesson that way, so the check is
+  right as specified; a person decides whether the spec should change.
