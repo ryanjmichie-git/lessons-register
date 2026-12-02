@@ -232,6 +232,26 @@ test("decision 5: Windows name forms that open the same file are matched", () =>
   assert.equal(decision(linux(`${APP}/CLAUDE.md::$DATA`)), "allow");
 });
 
+test("sprint 04b red team: on Windows a stream or type after a colon is judged as the name before it", () => {
+  for (const file of [
+    String.raw`${WIN}\.codex::$INDEX_ALLOCATION\config.toml`,
+    String.raw`${WIN}\.agents\skills::$INDEX_ALLOCATION\x\SKILL.md`,
+    String.raw`${WIN}\.cursor\skills:$I30:$INDEX_ALLOCATION\x\SKILL.md`,
+    String.raw`${WIN}\.claude::$INDEX_ALLOCATION\settings.json`,
+    String.raw`${WIN}\.github\workflows::$index_allocation\ci.yml`,
+    String.raw`${WIN}\CLAUDE.md:$DATA`,
+    String.raw`${WIN}\CLAUDE.md:notes`,
+    String.raw`${WIN}\AGENTS.override.md:notes:$DATA`,
+    String.raw`C:CLAUDE.md`,
+  ]) {
+    assert.equal(decision(win(file)), "ask", file);
+  }
+  assert.equal(decision(win(String.raw`${WIN}\lessons::$INDEX_ALLOCATION\team-lessons.md`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\lessons\team-lessons.md:x`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\src::$INDEX_ALLOCATION\app.ts`)), "allow");
+  assert.equal(decision(linux(`${APP}/.codex::$INDEX_ALLOCATION/config.toml`)), "allow");
+});
+
 test("BUG-034: on Windows a /c/... path is the C: drive, as Claude Code's Write tool reads it", () => {
   assert.equal(decision(win("/c/Users/dev/work/app/lessons/team-lessons.md")), "deny");
   assert.equal(decision(win("/C/Users/dev/work/app/.lessons-register.json")), "deny");
