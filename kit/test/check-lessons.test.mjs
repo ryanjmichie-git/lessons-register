@@ -328,10 +328,17 @@ test("a configured copy changes only on a lesson/* branch", (t) => {
   git(feature, "switch", "-q", "-c", "feature/login");
   addLesson(feature, copy);
   commit(feature);
-  assertBranchProblem(check(feature), copy, '"feature/login"');
+  // R5.2: the edited copy no longer matches the register, so that is reported too.
+  const off = check(feature);
+  assert.equal(off.code, 1, off.out);
+  assert.equal(off.lines.length, 2, off.out);
+  assert.ok(off.lines.some((l) => l.startsWith(`${copy}: changed on branch "feature/login"`)), off.out);
+  assert.ok(off.lines.some((l) => l.startsWith(`${copy}: does not match ${LESSONS}`)), off.out);
 
+  // The approved path changes the register and its copy together (R5.2).
   const approved = repo(t, { files });
   git(approved, "switch", "-q", "-c", "lesson/run-tests");
+  addLesson(approved);
   addLesson(approved, copy);
   const r = check(approved);
   assert.equal(r.code, 0, r.out);
@@ -472,7 +479,12 @@ test("a config change off a lesson/* branch fails, even when it moves the regist
   write(dropped, ".lessons-register.json", "{}");
   addLesson(dropped, copy);
   commit(dropped);
-  assertBranchProblem(check(dropped), ".lessons-register.json", '"feature/settings"');
+  // No longer a copy, the root AGENTS.md now needs the lessons block too (R5.2).
+  const r = check(dropped);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 2, r.out);
+  assert.ok(r.lines.some((l) => l.startsWith('.lessons-register.json: changed on branch "feature/settings"')), r.out);
+  assert.ok(r.lines.some((l) => l.startsWith("AGENTS.md: has no team-lessons block")), r.out);
 
   const added = repo(t);
   git(added, "switch", "-q", "-c", "feature/settings");
@@ -816,4 +828,116 @@ test("BUG-027: a register under a junction whose target is typed in other case i
   symlinkSync(join(dirname(dir), "STORE", "REAL LESSONS"), join(dir, "lessons"), "junction");
   const r = check(dir);
   assert.equal(r.code, 0, r.out);
+});
+
+// R5.2 (spec 05): every copy, and the block in the root AGENTS.md that Cursor and Codex
+// read, must match the register. The block's format is pinned here on purpose.
+
+const START = `<!-- team-lessons:start (generated from ${LESSONS} by sync-lessons.mjs; edit that file) -->`;
+const END = "<!-- team-lessons:end -->";
+const REGISTER = HEADER + lesson(1);
+const agents = (register = REGISTER, { before = "# Agents\n\nRun the tests.\n\n", after = "" } = {}) => `${before}${START}\n${register}${END}\n${after}`;
+const SYNC = /From the repository's top folder, run: node \S*sync-lessons\.mjs/;
+
+function drift(t, files, register = REGISTER) {
+  const dir = tempDir(t);
+  for (const [rel, text] of Object.entries({ [LESSONS]: register, ...files })) write(dir, rel, text);
+  return check(dir, ON_LESSON_BRANCH);
+}
+
+function assertDrift(r, path, what) {
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 1, r.out);
+  assert.ok(r.lines[0].startsWith(`${path}: ${what}`), r.out);
+  assert.match(r.out, SYNC);
+}
+
+test("R5.2: a root AGENTS.md without the lessons block fails, and the message gives the sync command", (t) => {
+  const r = drift(t, { "AGENTS.md": "# Agents\n\nRun the tests.\n" });
+  assertDrift(r, "AGENTS.md", "has no team-lessons block");
+  assert.match(r.out, /Cursor and Codex/);
+});
+
+test("R5.2: a block that matches the register passes, whatever the line endings and the text around it", (t) => {
+  const crlf = (text) => text.replaceAll("\n", "\r\n");
+  for (const [files, register] of [
+    [{ "AGENTS.md": agents() }],
+    [{ "AGENTS.md": crlf(agents()) }],
+    [{ "AGENTS.md": agents() }, crlf(REGISTER)],
+    [{ "AGENTS.md": agents(REGISTER, { before: "", after: "\n## More\n\nAnything.\n" }) }],
+    [{ "AGENTS.md": agents(REGISTER, { before: "Text with no newline at the end, then\n" }).slice(0, -1) }],
+  ]) {
+    const r = drift(t, files, register);
+    assert.equal(r.code, 0, r.out);
+  }
+});
+
+test("R5.2: a block that differs from the register fails: edit the register, not the block", (t) => {
+  for (const [text, register] of [
+    [agents(HEADER + lesson(1).replace("Rule", "Rewritten rule"))],
+    [agents(REGISTER + lesson(2))],
+    [agents("")],
+    [agents(), REGISTER + lesson(2)],
+    [agents(REGISTER.slice(0, -1))],
+  ]) {
+    const r = drift(t, { "AGENTS.md": text }, register);
+    assertDrift(r, "AGENTS.md", `its team-lessons block differs from ${LESSONS}`);
+    assert.match(r.out, /lesson\/\*/);
+  }
+});
+
+test("R5.2: broken block markers fail with a message that says how to fix them", (t) => {
+  const block = `${START}\n${REGISTER}${END}\n`;
+  for (const text of [block + block, `${START}\n${REGISTER}`, `${REGISTER}${END}\n`, `${END}\n${START}\n${REGISTER}`]) {
+    const r = drift(t, { "AGENTS.md": text });
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.lines.length, 1, r.out);
+    assert.match(r.lines[0], /^AGENTS\.md: .*markers/, r.out);
+  }
+});
+
+test("R5.2: a configured copy must match the register; line endings do not count", (t) => {
+  const copy = "docs/team lessons copy.md";
+  const config = { ".lessons-register.json": JSON.stringify({ copies: [copy] }) };
+  assert.equal(drift(t, { ...config, [copy]: REGISTER }).code, 0);
+  assert.equal(drift(t, { ...config, [copy]: REGISTER.replaceAll("\n", "\r\n") }).code, 0);
+  assertDrift(drift(t, { ...config, [copy]: REGISTER + lesson(2) }), copy, `does not match ${LESSONS}`);
+  assertDrift(drift(t, config), copy, `does not match ${LESSONS}`);
+});
+
+test("R5.2: an AGENTS.md listed in copies is a whole-file copy, with no block", (t) => {
+  const config = { ".lessons-register.json": JSON.stringify({ copies: ["AGENTS.md"] }) };
+  assert.equal(drift(t, { ...config, "AGENTS.md": REGISTER }).code, 0);
+  assertDrift(drift(t, { ...config, "AGENTS.md": agents() }), "AGENTS.md", `does not match ${LESSONS}`);
+});
+
+test("R5.2: a block names the configured register", (t) => {
+  const register = "docs/rules.md";
+  const block = agents().replace(LESSONS, register);
+  const dir = tempDir(t);
+  write(dir, ".lessons-register.json", JSON.stringify({ lessonsPath: register }));
+  write(dir, register, REGISTER);
+  write(dir, "AGENTS.md", block);
+  assert.equal(check(dir, ON_LESSON_BRANCH).code, 0);
+  write(dir, "AGENTS.md", agents());
+  assert.match(check(dir, ON_LESSON_BRANCH).out, /AGENTS\.md: its team-lessons block differs from docs\/rules\.md/);
+});
+
+test("R5.2: with no register, or with AGENTS.md only in a subfolder, there is nothing to compare", (t) => {
+  const dir = tempDir(t);
+  write(dir, "AGENTS.md", "# Agents\n");
+  assert.equal(check(dir, ON_LESSON_BRANCH).code, 0);
+  assert.equal(drift(t, { "src/AGENTS.md": "# Agents\n" }).code, 0);
+});
+
+test("R5.2: a drift problem does not hide a branch problem", (t) => {
+  const dir = repo(t, { files: { [LESSONS]: REGISTER, "AGENTS.md": agents() } });
+  git(dir, "switch", "-q", "-c", "feature/login");
+  addLesson(dir);
+  commit(dir);
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.lines.length, 2, r.out);
+  assert.ok(r.lines.some((l) => l.startsWith(`${LESSONS}: changed on branch "feature/login"`)), r.out);
+  assert.ok(r.lines.some((l) => l.startsWith("AGENTS.md: its team-lessons block differs")), r.out);
 });
