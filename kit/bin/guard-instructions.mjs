@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 export const EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"];
 // Loaded as instructions or settings wherever they are.
-export const NAMES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".cursorrules", ".mcp.json", ".claude.json", ".git"];
+export const NAMES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", ".cursorrules", ".mcp.json", ".claude.json", ".git"];
 // Every file under these folders, wherever the folder is.
 export const FOLDERS = [
   ".git",
@@ -30,6 +30,9 @@ export const FOLDERS = [
   ".claude/workflows",
   ".claude/plugins",
   ".cursor/rules",
+  ".cursor/skills",
+  ".agents/skills",
+  ".codex",
   ".github/workflows",
 ];
 export const FILES = [".claude/settings.json", ".claude/settings.local.json", ".cursor/hooks.json", ".github/CODEOWNERS"];
