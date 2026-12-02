@@ -525,3 +525,32 @@ test("BUG-062: an existing .claude/logs/.gitignore that ignores less than everyt
   stop(dir);
   assert.equal(runs(dir), 1);
 });
+
+// After round 4.
+
+test("BUG-066: a state file or log that is a folder gets a message, not a crash, when verify is red", () => {
+  for (const name of ["stop-verify.log", "stop-verify.json"]) {
+    const { dir } = repo();
+    config(dir, { verify: "node check.cjs" });
+    check(dir, FAIL);
+    mkdirSync(join(dir, ".claude", "logs", name), { recursive: true });
+    const out = stop(dir);
+    assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"], name);
+    assert.match(out.systemMessage, /did not run/, name);
+  }
+});
+
+test("BUG-063: a repo added inside the repo with git add (no .gitmodules) also means verify runs at every stop", () => {
+  const { dir, g } = counted();
+  const inner = join(dir, "inner");
+  mkdirSync(inner);
+  spawnSync("git", ["init", "-q", "-b", "main"], { cwd: inner });
+  writeFileSync(join(inner, "a.txt"), "a\n");
+  spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.invalid", "add", "-A"], { cwd: inner });
+  spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", "inner"], { cwd: inner });
+  g("add", "inner");
+  g("commit", "-q", "-m", "embedded repo");
+  stop(dir);
+  stop(dir);
+  assert.equal(runs(dir), 2);
+});

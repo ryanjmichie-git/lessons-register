@@ -97,10 +97,12 @@ Stop gate (`kit/bin/stop-verify.mjs`):
 - **The skip sees what git sees.** Verify is skipped when HEAD, the index and the
   working tree (untracked files' contents included) match the last pass. A change git
   does not report does not run verify again: a file git ignores (`.env`, build
-  output), or a file marked with `git update-index --assume-unchanged` or
-  `--skip-worktree`. In a repo with submodules, verify is never skipped: `.gitmodules`
-  and git config decide what git reports about a submodule, so there is nothing safe
-  to compare, and verify runs at every stop.
+  output); a file marked with `git update-index --assume-unchanged` or
+  `--skip-worktree`, or marked that way by `core.ignoreStat`; an edit that a clean
+  filter in `.gitattributes` removes before git compares; or a change a
+  `core.fsmonitor` hook fails to report. In a repo with submodules, verify is never
+  skipped: `.gitmodules` and git config decide what git reports about a submodule, so
+  there is nothing safe to compare, and verify runs at every stop.
   Under `core.autocrlf` or a `.gitattributes` line-end rule, git compares tracked
   files with their line ends normalized: once a tracked file shows as changed, a
   further edit to its line ends alone looks the same and is skipped. (Untracked files

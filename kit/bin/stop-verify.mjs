@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -185,15 +185,22 @@ async function gate(start, active) {
   if (!existsSync(start)) return { systemMessage: `Stop gate: the project folder ${start} does not exist. Verify did not run.` };
   const root = repoRoot(start);
   const logDir = path.join(root, ".claude", "logs");
+  const stateFile = path.join(logDir, "stop-verify.json");
+  const logFile = path.join(logDir, "stop-verify.log");
   try {
     mkdirSync(logDir, { recursive: true });
     // The folder ignores itself, so the gate's files stay out of git status.
     if (!existsSync(path.join(logDir, ".gitignore"))) writeFileSync(path.join(logDir, ".gitignore"), "*\n");
+    // Both files must take a write before verify runs; a crash later would lose a red
+    // verdict. On Windows a folder opens for appending, so check the type too.
+    for (const file of [stateFile, logFile]) {
+      if (existsSync(file) && !statSync(file).isFile()) throw new Error(`${path.basename(file)} is not a file`);
+      appendFileSync(file, "");
+    }
   } catch (error) {
     return { systemMessage: `Stop gate: cannot keep its state in ${logDir} (${error.code ?? error.message}). Verify did not run.` };
   }
-  const stateFile = path.join(logDir, "stop-verify.json");
-  const log = (what) => appendFileSync(path.join(logDir, "stop-verify.log"), `${new Date().toISOString()} ${what} (stop_hook_active=${active})\n`);
+  const log = (what) => appendFileSync(logFile, `${new Date().toISOString()} ${what} (stop_hook_active=${active})\n`);
 
   const config = readConfig(root);
   if (config.error) {
