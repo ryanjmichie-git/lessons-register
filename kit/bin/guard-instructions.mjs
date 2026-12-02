@@ -17,9 +17,10 @@ import { fileURLToPath } from "node:url";
 
 export const EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"];
 // Loaded as instructions or settings wherever they are.
-export const NAMES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".cursorrules", ".mcp.json", ".claude.json"];
+export const NAMES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".cursorrules", ".mcp.json", ".claude.json", ".git"];
 // Every file under these folders, wherever the folder is.
 export const FOLDERS = [
+  ".git",
   ".claude/skills",
   ".claude/agents",
   ".claude/commands",
@@ -131,8 +132,8 @@ export function decide(ctx) {
 // The CLI.
 
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(DIR|WORK_TREE|CEILING_DIRECTORIES)$/i.test(key)));
-const runGit = (args, cwd, ceiling) =>
-  spawnSync("git", args, { cwd, encoding: "utf8", env: ceiling ? { ...gitEnv, GIT_CEILING_DIRECTORIES: ceiling } : gitEnv, windowsHide: true });
+const runGit = (args, cwd, gitDir) =>
+  spawnSync("git", args, { cwd, encoding: "utf8", env: gitDir ? { ...gitEnv, GIT_DIR: gitDir } : gitEnv, windowsHide: true });
 const gitProblem = (r) => r.error?.message ?? (r.stderr.trim().split(/\r?\n/)[0] || `exit ${r.status}`);
 
 function nearestFolder(file) {
@@ -144,22 +145,22 @@ function nearestFolder(file) {
 
 const samePath = (a, b) => fold(path.resolve(a), process.platform) === fold(path.resolve(b), process.platform);
 
-function branchState(root, cwd, ceiling) {
-  const branch = runGit(["branch", "--show-current"], cwd, ceiling);
+function branchState(root, cwd, gitDir) {
+  const branch = runGit(["branch", "--show-current"], cwd, gitDir);
   if (branch.status === 0) return { isRepo: true, root, branch: branch.stdout.trim() || null };
   return { isRepo: true, root, branch: null, error: gitProblem(branch) };
 }
 
 // Every repo the file may be in. An edit to git's own files (core.worktree, a .git file
 // in a subfolder, a broken HEAD) can make git answer for another folder, so each folder
-// above the file that holds a .git is a root, and git is not let past it to find its
-// branch. The top folder git reports counts too, unless it is one of those. The caller
-// keeps the strictest answer. A git failure is never read as "not a repo": the repo
-// exists and its branch is unknown.
+// above the file that holds a .git is a root, and git reads that .git and no other to
+// find its branch. The top folder git reports counts too, unless it is one of those.
+// The caller keeps the strictest answer. A git failure is never read as "not a repo":
+// the repo exists and its branch is unknown.
 function gitStates(folder) {
   const states = [];
   for (let dir = folder; ; dir = path.dirname(dir)) {
-    if (existsSync(path.join(dir, ".git"))) states.push(branchState(dir, dir, path.dirname(dir)));
+    if (existsSync(path.join(dir, ".git"))) states.push(branchState(dir, dir, path.join(dir, ".git")));
     if (path.dirname(dir) === dir) break;
   }
   const top = runGit(["rev-parse", "--show-toplevel"], folder);
@@ -238,12 +239,12 @@ function hookDecision(stdin) {
   if (typeof input.tool_name !== "string") return badInput("no tool_name");
   if (!EDIT_TOOLS.includes(input.tool_name)) return { decision: "allow" };
   const toolInput = input.tool_input ?? {};
-  const given = toolInput.file_path ?? toolInput.notebook_path;
-  if (typeof given !== "string" || given === "") return badInput("no file path");
+  const given = ["file_path", "notebook_path"].filter((key) => toolInput[key] !== undefined).map((key) => toolInput[key]);
+  if (given.length === 0 || given.some((p) => typeof p !== "string" || p === "")) return badInput("no file path");
   if (typeof input.cwd !== "string" || !path.isAbsolute(input.cwd)) return badInput("no absolute cwd");
   try {
-    const file = path.resolve(input.cwd, fromMsys(given, process.platform));
-    const results = [...new Set([file, realPath(file)])].flatMap((p) => decideAt(p, input));
+    const files = given.map((p) => path.resolve(input.cwd, fromMsys(p, process.platform)));
+    const results = [...new Set(files.flatMap((file) => [file, realPath(file)]))].flatMap((p) => decideAt(p, input));
     return results.reduce((a, b) => (RANK[b.decision] > RANK[a.decision] ? b : a));
   } catch (error) {
     const fix = error.configFile ? `, and fix ${error.configFile} so the guard can decide again` : "";

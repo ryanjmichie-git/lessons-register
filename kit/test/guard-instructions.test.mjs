@@ -108,6 +108,16 @@ test("R2.1: files added to the table on 2026-12-02 ask, and near misses do not",
   }
 });
 
+test("R2.1: git's own files ask (row added after sprint 02 round 3), and near misses do not", () => {
+  for (const file of [`${APP}/.git/config`, `${APP}/.git/HEAD`, `${APP}/.git/hooks/pre-commit`, `${APP}/lessons/.git`]) {
+    assert.equal(decision(linux(file)), "ask", file);
+  }
+  assert.equal(decision(win(String.raw`${WIN}\.GIT\Config`)), "ask");
+  for (const file of [`${APP}/.gitignore`, `${APP}/.gitattributes`, `${APP}/.github/ISSUE_TEMPLATE/bug.md`, `${APP}/src/git/client.ts`]) {
+    assert.equal(decision(linux(file)), "allow", file);
+  }
+});
+
 test("R2.1, AC-02.3: reasons name the file and say what to do instead", () => {
   const deny = decide(linux(`${APP}/${LESSONS}`, "main"));
   assert.match(deny.reason, /lessons\/team-lessons\.md/);
@@ -328,6 +338,16 @@ test("decision 7: NotebookEdit's notebook_path is read", (t) => {
   assert.equal(hookDecision(runGuard(input(join(dir, "analysis.ipynb")))).decision, "allow");
 });
 
+test("BUG-039: every path key in the input is judged, so a decoy key does not hide the real one", (t) => {
+  const dir = tempDir(t);
+  const input = (tool, keys) =>
+    JSON.stringify({ cwd: dir, hook_event_name: "PreToolUse", tool_name: tool, tool_input: Object.fromEntries(Object.entries(keys).map(([k, rel]) => [k, join(dir, rel)])) });
+  const protectedNb = ".claude/skills/s/n.ipynb";
+  assert.equal(hookDecision(runGuard(input("NotebookEdit", { file_path: "README.md", notebook_path: protectedNb }))).decision, "ask");
+  assert.equal(hookDecision(runGuard(input("Edit", { file_path: "CLAUDE.md", notebook_path: "analysis.ipynb" }))).decision, "ask");
+  assert.equal(hookDecision(runGuard(input("NotebookEdit", { file_path: "README.md", notebook_path: "analysis.ipynb" }))).decision, "allow");
+});
+
 test("R2.4, AC-02.4: input the guard cannot read asks, with a reason", (t) => {
   const dir = tempDir(t);
   const good = JSON.parse(hookInput(dir, join(dir, "CLAUDE.md")));
@@ -421,9 +441,13 @@ test("BUG-031: an edit that moves git's top folder does not unprotect the regist
   assert.equal(at(LESSONS), "deny");
 });
 
-test("BUG-036: a broken .git/HEAD does not let git answer for a gitdir above the repo", (t) => {
-  for (const pointsBack of [false, true]) {
-    const dir = repo(t);
+test("BUG-036, BUG-038: a broken .git/HEAD does not let git answer for a gitdir above the repo, whatever the folders are named", (t) => {
+  const odd = process.platform === "win32" ? "a;b" : "a:b";
+  for (const [parent, pointsBack] of [["plain", false], ["plain", true], [odd, false], [odd, true]]) {
+    const dir = join(tempDir(t), parent, "my repo");
+    mkdirSync(dir, { recursive: true });
+    git(dir, "init", "-q", "-b", "main");
+    write(dir, LESSONS, "# Team lessons\n");
     const above = join(dirname(dir), ".git");
     mkdirSync(join(above, "objects"), { recursive: true });
     mkdirSync(join(above, "refs"), { recursive: true });
@@ -431,7 +455,7 @@ test("BUG-036: a broken .git/HEAD does not let git answer for a gitdir above the
     if (pointsBack) writeFileSync(join(above, "config"), `[core]\n\tworktree = ${dir.replaceAll("\\", "/")}\n`);
     writeFileSync(join(dir, ".git", "HEAD"), "broken\n");
     for (const rel of [LESSONS, ".lessons-register.json"]) {
-      assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, rel)))).decision, "deny", `${rel}, worktree pointing back: ${pointsBack}`);
+      assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, rel)))).decision, "deny", `${rel}, under ${parent}, worktree pointing back: ${pointsBack}`);
     }
   }
 });

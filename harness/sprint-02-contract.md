@@ -3,7 +3,10 @@
 Date: 2026-12-02. Spec: `specs/02-guard-hook.md`. Branch: `feature/02-guard-hook`.
 Status: approved by the maintainer on 2026-12-02, as written, with the design
 decisions below. Decision 10: hook plus `ask` rules. Spec additions: the Claude Code
-files and `.cursorrules` (yes); the Codex files (no, a known gap).
+files and `.cursorrules` (yes); the Codex files (no, a known gap). After evaluator
+round 3 (BUG-031, 036 and 038 all began with edit-tool writes into git's own files),
+the maintainer approved a third fix round and a spec 02 row: a `.git` file, and any
+file under `.git/`, ask. `CODEOWNERS` outside `.github/` stays with spec 06.
 
 ## Scope
 
