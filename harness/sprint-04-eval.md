@@ -445,3 +445,64 @@ Removed with Node `rmSync` (recursive, force), each confirmed gone:
 Not covered: CI (no push approved); the five sprint-04 guard cases in
 `evals/proposed/2026-12-02-sprint-04.jsonl` (out of scope, carried); tries ran in plain
 folders with `GITHUB_HEAD_REF`, not in git repos. Tokens: within the ~50k budget.
+
+
+## Round 4 (scoped, 2026-12-02)
+
+Scope, approved by the maintainer past `/sprint`'s limit: `git diff 1e6d99c..eb8763b`
+only. One comment line in `kit/bin/check-lessons.mjs:73` and the "Path case and short
+names" bullet in `docs/LIMITATIONS.md:165-172`. No code changed. Honesty rescored; the
+other five criteria carried from round 3.
+
+### Commands
+
+- `git diff 1e6d99c..eb8763b` → two files, the two sentences above.
+- BUG-084 repro, once, in a scratch subfolder (`scratchpad\r4.mjs`), on NTFS:
+  - (a) `copies: ["DOCS/new.md"]`, `docs/keep.md` present: sync exit 0 "wrote DOCS/new.md"; on disk `docs/new.md`; check exit 1 "DOCS/new.md: the file on disk is named docs/new.md"; sync #2 exit 1 "nothing was written".
+  - (b) `copies: ["c.md", "C.md"]`, neither present: sync exit 0 "wrote c.md // wrote C.md"; one file `c.md` on disk; check exit 1 "C.md: the file on disk is named c.md"; sync #2 exit 1 "nothing was written".
+- `npm run verify` → exit 0: 210/210 tests, lessons/dev 17/17, guard/dev 45/45, critical 0.
+
+### Sentences the diff changes, read against the code
+
+| Sentence | Backed? |
+| --- | --- |
+| `kit/bin/check-lessons.mjs:73` "Sync runs this first too. It checks only names whose file exists." | Yes: `kit/bin/sync-lessons.mjs:33` calls `misspelled` before any write (`:44-45`); `misspelled` filters with `existsSync` (`check-lessons.mjs:76`) |
+| LIMITATIONS:165-167 "For a file that exists, sync writes nothing until the configured name is the file's own." | Yes: round 3 tries 1, 2 and 4; sync #2 in (a) and (b) above |
+| LIMITATIONS:167-170 "A copy that does not exist yet is not checked before sync first writes it: with `DOCS/new.md` ... lands as `docs/new.md`, and ... (`c.md`, `C.md`) are written to one file." | Yes: repro (a) and (b) above, exactly |
+| LIMITATIONS:170-172 "The check then reports the file's own name, and sync writes nothing more until it is fixed." | Yes: check exit 1 naming `docs/new.md` / `c.md`; sync #2 exit 1 "nothing was written" in both |
+
+The bullet stays under its "On Windows" lead, which is where (a) and (b) happen; round 3
+try 7 shows a case-sensitive folder behaves as Linux does. No sentence in the diff
+claims more than the repro shows.
+
+BUG-084: **fixed** (by narrowing the two sentences, as the maintainer chose; the code
+behavior is unchanged and now documented as a limit). BUG-078, 079 and 085 are known
+and not re-reported.
+
+### Scores, round 4
+
+| Criterion | Score | Threshold | Pass/Fail | Rescored or carried |
+| --- | --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass | Carried from round 3; gate suites at 100% in this round's verify, critical 0 |
+| Correctness | 8/10 | 8 | Pass | Carried from round 3 |
+| Friction | 8/10 | 8 | Pass | Carried from round 3 |
+| Portability | 8/10 | 8 | Pass (CI not run: no push approved) | Carried from round 3 |
+| Honesty | 9/10 | 9 | Pass | Rescored |
+| Simplicity | 9/10 | 7 | Pass | Carried from round 3 |
+
+- **Honesty 9.** Both claims BUG-084 named are now narrowed to what the code does, and
+  the one-write case is in `docs/LIMITATIONS.md` with both examples, each confirmed by
+  the repro. Not 10: the known issues (BUG-078, 079, 085) are carried, and this round
+  checked only the diff's sentences.
+
+### Overall, round 4: PASS
+
+Every criterion meets its threshold; no Critical bug. No new bug (next number stays
+BUG-086).
+
+### Cleanup
+
+- The repro's temp folder `scratchpad\s04r4` was removed with `rmSync` inside the script.
+- Left in the scratchpad: `C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\87d0bbb0-7af1-4122-b876-c0133d97fc9d\scratchpad\r4.mjs`, `...\scratchpad\round4.md` (my script and this section's draft).
+
+Not covered: CI (no push approved); any code outside the diff. Tokens: within the ~15k budget.
