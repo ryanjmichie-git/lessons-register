@@ -42,6 +42,10 @@ const SELF = fileURLToPath(import.meta.url);
 const ask = (reason) => ({ decision: "ask", reason });
 const badInput = (detail) =>
   ask(`The guard could not read this tool call (${detail}), so it cannot tell which file changes. Check the file before you allow the edit.`);
+const gitFile = (shown) =>
+  ask(
+    `${shown} is one of git's own files: it can change which branch git reports, and so whether the lessons register may be edited, or run code on a later git command. Allow it only if you asked for this change; otherwise the agent should use git commands or propose the change in its report.`,
+  );
 
 // On Windows, Claude Code's file tools read /c/Users/... as C:\Users\....
 const fromMsys = (p, platform) => (platform === "win32" ? p.replace(/^\/([a-z])(?=\/|$)/i, (_, drive) => `${drive.toUpperCase()}:`) : p);
@@ -91,13 +95,15 @@ export function decide(ctx) {
   const config = ctx.config ?? {};
   const base = git.isRepo && git.root ? git.root : ctx.cwd;
   const at = (rel) => key(P.resolve(base, rel));
+  // A path under a protected file would turn that file into a folder.
+  const isOrUnder = (rel) => at(rel) === file || file.startsWith(at(rel) + P.sep);
   const shown = ctx.filePath;
   const onLessonBranch = git.isRepo && typeof git.branch === "string" && git.branch.startsWith("lesson/");
   const offBranch = git.error
     ? ` git could not read this repository (${git.error}), so the branch is unknown.`
     : ` This branch is ${git.branch ? `"${git.branch}"` : "not a branch (detached HEAD)"}.`;
 
-  if ([config.lessonsPath ?? DEFAULT_LESSONS, ...(config.copies ?? [])].some((rel) => at(rel) === file)) {
+  if ([config.lessonsPath ?? DEFAULT_LESSONS, ...(config.copies ?? [])].some(isOrUnder)) {
     if (!git.isRepo) {
       return ask(
         `${shown} is a lessons register in a folder without git, so no pull request can review this edit. Allow it only if you asked for this lesson; otherwise the agent should propose it in its report.`,
@@ -110,7 +116,7 @@ export function decide(ctx) {
     };
   }
 
-  if (at(CONFIG) === file) {
+  if (isOrUnder(CONFIG)) {
     const what = `${shown} sets which files the guard and the lesson check protect, and the verify command.`;
     if (git.isRepo && !onLessonBranch) {
       return {
@@ -121,7 +127,9 @@ export function decide(ctx) {
     return ask(`${what} Allow it only if you asked for this change; otherwise the agent should describe it in its report.`);
   }
 
-  if (isInstructionFile(file.split(P.sep), f) || (config.guardPath && at(config.guardPath) === file)) {
+  const parts = file.split(P.sep);
+  if (parts.includes(f(".git"))) return gitFile(shown);
+  if (isInstructionFile(parts, f) || (config.guardPath && at(config.guardPath) === file)) {
     return ask(
       `${shown} is a file coding agents load as instructions or settings, or the guard itself, so this edit changes how later sessions behave. Allow it only if you asked for this change; otherwise the agent should propose it in its report.`,
     );
@@ -214,18 +222,22 @@ function realPath(file) {
 }
 
 function decideAt(filePath, input) {
-  return gitStates(nearestFolder(filePath) ?? input.cwd).map((git) =>
-    decide({
-      toolName: input.tool_name,
-      filePath,
-      toolInput: input.tool_input,
-      cwd: input.cwd,
-      platform: process.platform,
-      home: homedir(),
-      git,
-      config: { guardPath: SELF, ...readConfig(git.isRepo ? git.root : input.cwd) },
-    }),
-  );
+  const folder = nearestFolder(filePath) ?? input.cwd;
+  const results = gitStates(folder).map((git) => {
+    const ctx = { toolName: input.tool_name, filePath, toolInput: input.tool_input, cwd: input.cwd, platform: process.platform, home: homedir(), git };
+    try {
+      return decide({ ...ctx, config: { guardPath: SELF, ...readConfig(git.isRepo ? git.root : input.cwd) } });
+    } catch (error) {
+      if (!error.configFile) throw error;
+      // While the config cannot be read, the register at its default path stays protected.
+      const fallback = decide({ ...ctx, config: { guardPath: SELF } });
+      if (fallback.decision === "deny") return fallback;
+      return ask(`The guard could not decide (${error.message}). Check the file being edited before you allow it, and fix ${error.configFile} so the guard can decide again.`);
+    }
+  });
+  // A gitdir need not be named .git (a bare repo, --separate-git-dir); git knows when it is in one.
+  if (runGit(["rev-parse", "--is-inside-git-dir"], folder).stdout?.trim() === "true") results.push(gitFile(filePath));
+  return results;
 }
 
 function hookDecision(stdin) {
@@ -247,8 +259,7 @@ function hookDecision(stdin) {
     const results = [...new Set(files.flatMap((file) => [file, realPath(file)]))].flatMap((p) => decideAt(p, input));
     return results.reduce((a, b) => (RANK[b.decision] > RANK[a.decision] ? b : a));
   } catch (error) {
-    const fix = error.configFile ? `, and fix ${error.configFile} so the guard can decide again` : "";
-    return ask(`The guard could not decide (${error.message}). Check the file being edited before you allow it${fix}.`);
+    return ask(`The guard could not decide (${error.message}). Check the file being edited before you allow it.`);
   }
 }
 

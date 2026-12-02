@@ -18,7 +18,10 @@ input, so bad input means something is broken.
   guard could not read the tool call. That covers input that is not JSON, not an
   object, with no `tool_name`, an edit tool with no file path, or no absolute `cwd`.
 - A `.lessons-register.json` it cannot read or parse, or any other error while
-  deciding, also gets "ask", with the error in the reason.
+  deciding, also gets "ask", with the error in the reason. While the config cannot be
+  read, the register at its default path is still denied off a `lesson/*` branch, and
+  a path under the register, a copy or the config is judged as that file, so an edit
+  cannot turn the config into a folder (BUG-040).
 - Every folder above the file that holds a `.git` counts as a repo root, as well as
   the top folder git reports, and the strictest answer wins. An edit to git's own files
   (`core.worktree`, or a `.git` file in a subfolder) can move the folder git reports;
@@ -29,8 +32,11 @@ input, so bad input means something is broken.
   undid it (BUG-038). When git fails in such a folder, the repo exists and its branch
   is unknown: the register, its copies and the config are denied, with git's error in
   the reason. A git failure is never read as "not a repo".
-- Edits to git's own files ask (spec 02, row added after round 3), so a person sees
-  the first step of any attempt to change what git reports.
+- Edits to git's own files ask (spec 02, row added after round 3): a `.git` file,
+  anything under a `.git` folder, and anything in a folder git says is inside a gitdir
+  (a bare repo, or `--separate-git-dir`; BUG-041). So a person sees the first edit-tool
+  step of any attempt to change what git reports. git commands run through the shell
+  are not judged (spec 02, "Known gap").
 - The settings template sets `"onFailure": "block"`, so a crash, a timeout or a `node`
   that cannot start blocks the edit with Claude Code's own error.
 

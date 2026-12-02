@@ -49,8 +49,8 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   `.codex/` and `.agents/skills/`; a `CODEOWNERS` at the repo root or in `docs/`;
   managed settings; and everything under a `CLAUDE_CONFIG_DIR` that is not named
   `.claude`.
-- **git commands are not judged.** Edits to files under `.git/`, and to a `.git` file,
-  ask. But `git switch`, `git config` or a hook installed with `git config core.hooksPath`
+- **git commands are not judged.** Edits to files under `.git/`, to a `.git` file, and
+  inside any other gitdir (a bare repo, `--separate-git-dir`) ask. But `git switch`, `git config` or a hook installed with `git config core.hooksPath`
   run through the shell, which the guard does not see. Switching to a `lesson/*`
   branch is how the design lets the register change; the pull request is the check.
   In a repo, the lesson check still fails a register edit made off a `lesson/*` branch.
@@ -59,8 +59,11 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
 - **Case.** On Windows and macOS, names match whatever their case (and on macOS,
   whatever their Unicode form), because those disks ignore case by default. On a
   case-sensitive Mac volume, `claude.md` asks although it is a different file. On
-  Linux, names match exactly. A file system's own case table can differ from Unicode
-  in rare letters; those are not tested.
+  Linux, names match exactly, even on a folder that ignores case (WSL on `/mnt/c`, or
+  ext4 with casefold): there a case variant such as `Lessons/Team-Lessons.md` opens
+  the register and passes the guard. In a repo, the lesson check still sees the
+  register change. A file system's own case table can differ from Unicode in rare
+  letters; those are not tested.
 - **Links.** The guard judges both the path it is given and the real path (symbolic
   links, junctions and 8.3 short names resolved), and keeps the stricter answer. A
   hard link to CLAUDE.md under another name is not seen. An NTFS named stream such as
@@ -105,16 +108,18 @@ Guard hook:
 - **On Windows, `node` must be a real `node.exe` on `PATH`.** The hook runs in exec
   form, with no shell, so a `.cmd` shim does not work.
 - **Broken input asks.** Input the guard cannot read, or a `.lessons-register.json`
-  it cannot parse, makes every edit ask until it is fixed (ADR 0004).
+  it cannot read or parse, makes every edit ask until it is fixed (ADR 0004). The
+  register at its default path stays denied off a `lesson/*` branch meanwhile; a
+  register or copy at a configured path is protected only through "ask".
 - **When git cannot read a repo** (for example "dubious ownership"), the register and
   the config are denied, with git's error in the reason, until git works there.
 - **An edit to the settings takes effect at once.** Once a person allows an edit
   that removes the hook, the rest of that session is unguarded.
 - **Cloud sessions.** In Claude Code cloud threads in a project, the docs say a
   repository's `.claude/settings.json` hooks do not apply; only CI covers them.
-- **Speed.** On Windows the hook adds about 65 ms to each file edit, git calls
-  included (median of 20 runs on Windows 11, 2026-12-02). A file inside a repo that
-  sits in another repo takes one more git call.
+- **Speed.** On Windows the hook adds about 85 ms to each file edit in a repo, and
+  about 70 ms outside one, git calls included (median of 20 runs on Windows 11,
+  2026-12-02). A file inside a repo that sits in another repo takes one more git call.
 
 ## What "ask" does in each permission mode
 

@@ -118,6 +118,24 @@ test("R2.1: git's own files ask (row added after sprint 02 round 3), and near mi
   }
 });
 
+test("BUG-040: a path under the register, a copy or the config is judged as that file", () => {
+  const config = { copies: ["docs/copy.md"] };
+  for (const rel of [".lessons-register.json/notes.md", `${LESSONS}/x`, "docs/copy.md/a/b"]) {
+    assert.equal(decision(linux(`${APP}/${rel}`, "main", { config })), "deny", rel);
+  }
+  assert.equal(decision(linux(`${APP}/${LESSONS}/x`, "lesson/x")), "allow");
+  assert.equal(decision(linux(`${APP}/.lessons-register.json/notes.md`, "lesson/x")), "ask");
+  assert.equal(decision(linux(`${APP}/lessons/team-lessons.md.bak`)), "allow");
+});
+
+test("BUG-043: git's own files ask with a reason about git, not about instructions", () => {
+  const r = decide(linux(`${APP}/.git/HEAD`));
+  assert.equal(r.decision, "ask");
+  assert.match(r.reason, /one of git's own files/);
+  assert.match(r.reason, /which branch git reports/);
+  assert.match(r.reason, /Allow it only if you asked for/);
+});
+
 test("R2.1, AC-02.3: reasons name the file and say what to do instead", () => {
   const deny = decide(linux(`${APP}/${LESSONS}`, "main"));
   assert.match(deny.reason, /lessons\/team-lessons\.md/);
@@ -382,16 +400,58 @@ test("R2.1: the CLI reads .lessons-register.json at the file's git root", (t) =>
   assert.equal(at(".lessons-register.json"), "ask");
 });
 
-test("R2.4: a config the guard cannot parse asks for every edit and says so", (t) => {
+test("R2.4, BUG-040: a config the guard cannot read asks for every edit, and the default register stays denied", (t) => {
   const dir = repo(t);
   write(dir, ".lessons-register.json", "{ not json");
-  for (const rel of ["src/a.ts", LESSONS]) {
-    const r = hookDecision(runGuard(hookInput(dir, join(dir, rel))));
-    assert.equal(r.decision, "ask", rel);
-    assert.match(r.reason, /Check the file being edited before you allow it, and fix .+\.lessons-register\.json so the guard can decide again/);
-  }
+  const r = hookDecision(runGuard(hookInput(dir, join(dir, "src", "a.ts"))));
+  assert.equal(r.decision, "ask");
+  assert.match(r.reason, /Check the file being edited before you allow it, and fix .+\.lessons-register\.json so the guard can decide again/);
+  assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, LESSONS)))).decision, "deny");
   write(dir, ".lessons-register.json", JSON.stringify({ copies: "AGENTS.md" }));
   assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, "src", "a.ts")))).decision, "ask");
+});
+
+test("BUG-040: a config made into a folder does not weaken the register", (t) => {
+  const dir = repo(t);
+  assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, ".lessons-register.json", "notes.md"), { tool: "Write" }))).decision, "deny");
+  mkdirSync(join(dir, ".lessons-register.json"));
+  assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, LESSONS)))).decision, "deny");
+  assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, "README.md")))).decision, "ask");
+});
+
+test("BUG-041: files inside a gitdir not named .git ask, and the register stays denied", (t) => {
+  const base = tempDir(t);
+  const seed = join(base, "seed");
+  mkdirSync(seed);
+  git(seed, "init", "-q", "-b", "main");
+  write(seed, LESSONS, "# Team lessons\n");
+  git(seed, "add", "-A");
+  git(seed, "commit", "-q", "-m", "seed");
+  const proj = join(base, "my proj");
+  mkdirSync(proj);
+  git(proj, "clone", "-q", "--bare", seed, ".bare");
+  writeFileSync(join(proj, ".git"), "gitdir: ./.bare\n");
+  git(proj, "worktree", "add", "-q", "main", "main");
+  const wt = join(proj, "main");
+  const separate = join(base, "meta", "repo-git");
+  const sep = join(base, "sep repo");
+  mkdirSync(dirname(separate), { recursive: true });
+  git(base, "init", "-q", "-b", "main", "--separate-git-dir", separate, sep);
+  write(sep, LESSONS, "# Team lessons\n");
+  for (const [cwd, file] of [
+    [wt, join(proj, ".bare", "worktrees", "main", "HEAD")],
+    [wt, join(proj, ".bare", "config")],
+    [wt, join(proj, ".bare", "hooks", "pre-commit")],
+    [sep, join(separate, "HEAD")],
+    [sep, join(separate, "hooks", "new", "hook")],
+  ]) {
+    const r = hookDecision(runGuard(hookInput(cwd, file, { tool: "Write" })));
+    assert.equal(r.decision, "ask", file);
+    assert.match(r.reason, /one of git's own files/, file);
+  }
+  assert.equal(hookDecision(runGuard(hookInput(wt, join(wt, LESSONS)))).decision, "deny");
+  assert.equal(hookDecision(runGuard(hookInput(sep, join(sep, LESSONS)))).decision, "deny");
+  assert.equal(hookDecision(runGuard(hookInput(wt, join(wt, "src", "a.ts")))).decision, "allow");
 });
 
 test("decision 2: with no guardPath, the guard protects its own file", () => {
