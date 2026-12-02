@@ -16,7 +16,9 @@ import { fileURLToPath } from "node:url";
 
 const SELF = fileURLToPath(import.meta.url);
 const CONFIG = ".lessons-register.json";
-const AGENTS = "AGENTS.md";
+// Each file at the top folder that a tool reads as AGENTS.md carries the lessons block:
+// Codex reads AGENTS.override.md in place of AGENTS.md in the same folder.
+const AGENTS = { "AGENTS.md": "Cursor and Codex, which read it", "AGENTS.override.md": "Codex, which reads it in place of AGENTS.md" };
 const BLOCK_START = "<!-- team-lessons:start";
 const BLOCK_END = "<!-- team-lessons:end -->";
 const CAP = 40;
@@ -129,8 +131,25 @@ function syncCommand(root) {
   return `From the repository's top folder, run: node ${/\s/.test(shown) ? `"${shown}"` : shown}`;
 }
 
-// What sync-lessons.mjs would write: each copy and the root AGENTS.md that does not
-// match the register, with its new text, or no text when sync cannot fix it.
+// The entry for one AGENTS file, or null when its block matches.
+function blockEntry(name, agents, block, lessonsPath, run) {
+  const at = findBlock(agents);
+  if (at === "broken") {
+    const problem = `${name}: the team-lessons block markers are broken. Keep one "${BLOCK_START} ... -->" line and one "${BLOCK_END}" line after it, or delete both and the text between them. ${run}`;
+    return { file: name, problem };
+  }
+  if (at === null) {
+    const gap = agents === "" ? "" : agents.endsWith("\n") ? "\n" : "\n\n";
+    const problem = `${name}: has no team-lessons block, so ${lessonsPath} does not reach ${AGENTS[name]}. ${run}`;
+    return { file: name, text: `${agents}${gap}${block}\n`, problem };
+  }
+  if (lf(agents.slice(at.from, at.to)) === lf(block)) return null;
+  const problem = `${name}: its team-lessons block differs from ${lessonsPath}. Change lessons in the register, on a lesson/* branch, never in the block. ${run}`;
+  return { file: name, text: agents.slice(0, at.from) + block + agents.slice(at.to), problem };
+}
+
+// What sync-lessons.mjs would write: each copy and each AGENTS file at the top folder
+// that does not match the register, with its new text, or no text when sync cannot fix it.
 export function syncPlan(root, config) {
   const register = read(root, config.lessonsPath, "latin1");
   if (register === null) return [];
@@ -141,22 +160,20 @@ export function syncPlan(root, config) {
       return copy === null || lf(copy) !== lf(register);
     })
     .map((file) => ({ file, text: register, problem: `${file}: does not match ${config.lessonsPath}, and a copy must. ${run}` }));
-  const agents = config.copies.includes(AGENTS) ? null : read(root, AGENTS, "latin1");
-  if (agents === null) return plan;
+  // A configured copy is a whole-file copy, by any spelling the disk may match.
+  const targets = Object.keys(AGENTS)
+    .filter((name) => !config.copies.some((file) => fold(file) === fold(name)))
+    .map((name) => [name, read(root, name, "latin1")])
+    .filter(([, agents]) => agents !== null);
+  if (targets.length === 0) return plan;
+  // A marker inside the register would end the block early, and no sync could fix it.
+  const line = register.split(/\r\n|\r|\n/).findIndex((text) => text.includes(BLOCK_START) || text.includes(BLOCK_END));
+  if (line !== -1) {
+    const problem = `${config.lessonsPath}:${line + 1}: this line holds the text that marks the lessons block in ${targets[0][0]}, so the block cannot be told apart. Reword the line.`;
+    return [...plan, { file: config.lessonsPath, problem }];
+  }
   const block = lessonsBlock(config.lessonsPath, register);
-  const at = findBlock(agents);
-  if (at === "broken") {
-    const problem = `${AGENTS}: the team-lessons block markers are broken. Keep one "${BLOCK_START} ... -->" line and one "${BLOCK_END}" line after it, or delete both and the text between them. ${run}`;
-    return [...plan, { file: AGENTS, problem }];
-  }
-  if (at === null) {
-    const gap = agents === "" ? "" : agents.endsWith("\n") ? "\n" : "\n\n";
-    const problem = `${AGENTS}: has no team-lessons block, so Cursor and Codex, which read ${AGENTS}, do not see ${config.lessonsPath}. ${run}`;
-    return [...plan, { file: AGENTS, text: `${agents}${gap}${block}\n`, problem }];
-  }
-  if (lf(agents.slice(at.from, at.to)) === lf(block)) return plan;
-  const problem = `${AGENTS}: its team-lessons block differs from ${config.lessonsPath}. Change lessons in the register, on a lesson/* branch, never in the block. ${run}`;
-  return [...plan, { file: AGENTS, text: agents.slice(0, at.from) + block + agents.slice(at.to), problem }];
+  return [...plan, ...targets.map(([name, agents]) => blockEntry(name, agents, block, config.lessonsPath, run)).filter(Boolean)];
 }
 
 // Replace refs could swap the contents git reports, so they are switched off. git finds

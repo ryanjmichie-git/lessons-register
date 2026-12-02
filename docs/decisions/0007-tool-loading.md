@@ -17,7 +17,7 @@ a fact from docs.grok.com.
 | --- | --- | --- | --- |
 | Claude Code | `CLAUDE.md` (AGENTS.md only when there is no CLAUDE.md, v2.1.277+) | Yes: `@path`, relative to the importing file, up to four hops (Q1, Q2) | `.claude/skills/` (Q3) |
 | Cursor (GROK-HOST) | `AGENTS.md` in the root and subfolders; `.cursor/rules/*.mdc` (Q5) | No: an `@file` in a rule is "not inlined into the prompt" (Q6) | `.agents/skills/`, `.cursor/skills/`, and "for compatibility" `.claude/skills/`, `.codex/skills/` (Q7) |
-| Codex | `AGENTS.md` from the root down to the working folder, up to 32 KiB (Q8) | Not found in the docs (Q8) | `.agents/skills/` only (Q9) |
+| Codex | `AGENTS.md` (or `AGENTS.override.md` in its place) from the root down to the working folder, up to 32 KiB (Q8) | Not found in the docs (Q8) | `.agents/skills/` only (Q9) |
 
 ## Decision
 
@@ -26,9 +26,11 @@ a fact from docs.grok.com.
 - **Cursor and Codex** load it from one copy: the register's text, verbatim, in a block
   of the root AGENTS.md between `<!-- team-lessons:start ... -->` and
   `<!-- team-lessons:end -->`. `kit/bin/sync-lessons.mjs` writes the block and any
-  configured `copies`. When the register exists, the lesson check fails when a root
-  AGENTS.md has no block, a block that differs from the register, or broken markers,
-  and when a copy differs.
+  configured `copies`. Codex reads `AGENTS.override.md` in place of AGENTS.md in the
+  same folder (Q8), so a root `AGENTS.override.md` carries the block too. When the
+  register exists, the lesson check fails when a root AGENTS.md or AGENTS.override.md
+  has no block, a block that differs from the register, or broken markers; when a
+  register line holds the marker text; and when a copy differs.
 - **The skill** ships to `.claude/skills/propose-lesson/SKILL.md`, which Claude Code
   loads and Cursor loads for compatibility: that folder is R5.4's Cursor way. Its
   frontmatter is `name` and `description` only, the keys every tool documents.
@@ -43,9 +45,12 @@ a fact from docs.grok.com.
   reads it "when it needs the content". A reference does not load the register.
 - Verbatim text needs no parser, and the register's header, which says how lessons
   change, comes along. Line endings do not count, as everywhere in the lesson check.
-- A missing block fails the check, so deleting it cannot cut Cursor and Codex off
-  without a red check. A repo with no AGENTS.md is left alone, and sync never creates
-  one: whether a repo uses AGENTS.md is the team's choice.
+- A missing block fails the check, in AGENTS.md and in an AGENTS.override.md that Codex
+  would read instead, so neither deleting the block nor adding an override in the top
+  folder cuts Cursor or Codex off without a red check. One way remains
+  (`docs/LIMITATIONS.md`): deleting the whole AGENTS.md. A repo with no AGENTS.md is
+  left alone, and sync never creates one: whether a repo uses AGENTS.md is the team's
+  choice.
 - AGENTS.md does not join the branch rule: people edit the rest of it on any branch.
   The block can only match the register, and the register changes only on `lesson/*`.
 - `allowed-tools` is "Experimental" in the Agent Skills standard (Q4) and Cursor's

@@ -113,12 +113,19 @@ Stop gate (`kit/bin/stop-verify.mjs`):
 
 Loading the lessons (`kit/bin/sync-lessons.mjs`, the AGENTS.md block, the skill):
 
-- **Only the root AGENTS.md carries the block.** Cursor and Codex also read AGENTS.md
-  files in subfolders; sync does not write them and the check does not compare them.
+- **Only the top folder's AGENTS.md and AGENTS.override.md carry the block.** Codex
+  reads `AGENTS.override.md` in place of AGENTS.md (`docs/research/tool-loading.md`
+  Q8), so a root override needs the block too. Cursor and Codex also read these files
+  in subfolders; sync does not write them and the check does not compare them.
 - **A repo with no AGENTS.md is not checked for the block,** and sync does not create
   one: Cursor and Codex then do not see the lessons. Deleting the whole AGENTS.md
   passes the check. The edit tools cannot delete a file, and a shell `rm` goes past
-  the guard, so only the diff in review shows it.
+  the guard, so only the diff in review shows it. Codex then reads a fallback file
+  name from the user's own config, if one is set (`project_doc_fallback_filenames`,
+  Q8); the check does not look at it.
+- **A register line that holds the block's marker text fails the check** while an
+  AGENTS file needs the block, since the block could not be told apart; reword the
+  line. With no AGENTS file the line is harmless.
 - **The block is the register's text, verbatim.** Text around it can change on any
   branch. The block itself only ever matches the register, so changing a lesson there
   fails until the register says the same, and the register changes only on a

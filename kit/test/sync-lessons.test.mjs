@@ -156,3 +156,31 @@ test("R5.2: a copy linked to a file inside the repository is written through the
   assert.equal(r.code, 0, r.out);
   assert.equal(text(dir, "store/real.md"), REGISTER);
 });
+
+// Sprint 04 evaluation, round 1.
+
+test("BUG-074: sync writes the block into a root AGENTS.override.md as well", (t) => {
+  const dir = setup(t, { "AGENTS.md": "# Agents\n", "AGENTS.override.md": "# Override\n" });
+  const r = sync(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(r.lines.sort(), ["sync-lessons: wrote AGENTS.md", "sync-lessons: wrote AGENTS.override.md"]);
+  assert.equal(text(dir, "AGENTS.override.md"), `# Override\n\n${START}\n${REGISTER}${END}\n`);
+  assert.equal(check(dir).code, 0);
+});
+
+test("BUG-075: sync refuses a register that holds a block marker, and writes nothing", (t) => {
+  const register = `${REGISTER}- Never write ${END} by hand. Source: https://example.com/b.\n`;
+  const dir = setup(t, { [LESSONS]: register, "AGENTS.md": "# Agents\n" });
+  const r = sync(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, new RegExp(`^${LESSONS}:4: .*Reword`, "m"));
+  assert.equal(text(dir, "AGENTS.md"), "# Agents\n");
+});
+
+test("BUG-076: copies [\"agents.md\"]: one sync leaves the check green, and a second run changes nothing", (t) => {
+  const dir = setup(t, { ".lessons-register.json": JSON.stringify({ copies: ["agents.md"] }), "agents.md": "old\n" });
+  assert.equal(sync(dir).code, 0);
+  const c = check(dir);
+  assert.equal(c.code, 0, c.out);
+  assert.match(sync(dir).out, /nothing to change/);
+});

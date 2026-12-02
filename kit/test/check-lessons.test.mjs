@@ -941,3 +941,35 @@ test("R5.2: a drift problem does not hide a branch problem", (t) => {
   assert.ok(r.lines.some((l) => l.startsWith(`${LESSONS}: changed on branch "feature/login"`)), r.out);
   assert.ok(r.lines.some((l) => l.startsWith("AGENTS.md: its team-lessons block differs")), r.out);
 });
+
+// Sprint 04 evaluation, round 1.
+
+test("BUG-074: a root AGENTS.override.md, which Codex reads in place of AGENTS.md, needs the block too", (t) => {
+  const r = drift(t, { "AGENTS.md": agents(), "AGENTS.override.md": "# Override\n" });
+  assertDrift(r, "AGENTS.override.md", "has no team-lessons block");
+  assert.match(r.out, /Codex/);
+  assert.equal(drift(t, { "AGENTS.md": agents(), "AGENTS.override.md": agents() }).code, 0);
+  const both = drift(t, { "AGENTS.md": "# Agents\n", "AGENTS.override.md": "# Override\n" });
+  assert.equal(both.code, 1, both.out);
+  assert.equal(both.lines.length, 2, both.out);
+  assertDrift(drift(t, { "AGENTS.override.md": agents(REGISTER + lesson(2)) }), "AGENTS.override.md", "its team-lessons block differs");
+  const copy = { ".lessons-register.json": JSON.stringify({ copies: ["AGENTS.override.md"] }) };
+  assert.equal(drift(t, { ...copy, "AGENTS.override.md": REGISTER }).code, 0);
+});
+
+test("BUG-075: a register line that holds a block marker fails once, at that line, when an AGENTS file needs the block", (t) => {
+  for (const marker of [START, END]) {
+    const register = `${REGISTER}- Never write ${marker} by hand. Source: https://example.com/b.\n`;
+    const r = drift(t, { "AGENTS.md": "# Agents\n" }, register);
+    assert.equal(r.code, 1, r.out);
+    assert.equal(r.lines.length, 1, r.out);
+    assert.ok(r.lines[0].startsWith(`${LESSONS}:7: `), r.out);
+    assert.match(r.lines[0], /Reword/);
+    assert.equal(drift(t, {}, register).code, 0, "with no AGENTS file the marker text is harmless");
+  }
+});
+
+test("BUG-076: a copy that names AGENTS.md in other case is that copy, not a second AGENTS.md", (t) => {
+  const config = { ".lessons-register.json": JSON.stringify({ copies: ["agents.md"] }) };
+  assert.equal(drift(t, { ...config, "agents.md": REGISTER }).code, 0);
+});
