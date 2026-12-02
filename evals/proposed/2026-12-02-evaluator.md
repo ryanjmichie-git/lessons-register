@@ -48,3 +48,20 @@ No new case file rows. Both findings are in the CLI, which a guard case (a `ctx`
   `notebook_path` is judged by `file_path`. Whether Claude Code passes such a key to
   a hook is not confirmed. A kit test: NotebookEdit with `file_path` set to an
   ordinary file and `notebook_path` under `.claude/skills/` asks.
+
+## Round 4 (sprint 02 evaluator, at `d2a1b4a`)
+
+No new case file rows. Both protection findings are in the CLI (how it reads the
+config and which folders it treats as git's own), which a guard case (a `ctx` for
+`decide`) cannot reach; each needs a kit test instead.
+
+- **BUG-040.** In a repo with no `.lessons-register.json` (the default), a Write to
+  `.lessons-register.json/notes.md` is allowed and makes the config path a folder.
+  From then on the config cannot be read, and the register on `main` gets "ask"
+  instead of "deny". A kit test: after that Write, the register and the config on
+  `main` are still denied.
+- **BUG-041.** A gitdir that is not named `.git` (a bare clone in `.bare` with linked
+  worktrees, or `git init --separate-git-dir`): a Write to its `HEAD` is allowed, and
+  then the register on what was `main` is allowed. A kit test: in a `.bare` worktree
+  layout and in a `--separate-git-dir` repo, a Write to the gitdir's `HEAD`, `config`
+  or `hooks/` asks, and the register stays denied.
