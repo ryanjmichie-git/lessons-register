@@ -316,3 +316,132 @@ Removed with Node `rmSync` (recursive, force), each confirmed gone:
 
 Not covered: the five sprint-04 guard cases in `evals/proposed/2026-12-02-sprint-04.jsonl`
 (out of scope, carried from round 1); CI. Tokens: within the ~60k budget.
+
+## Round 3 (scoped, 2026-12-02)
+
+Scope, as approved by the maintainer: `git diff bdf7c59..7835455` (commit `7835455`):
+`misspelled` in `kit/bin/check-lessons.mjs`, its call in `kit/bin/sync-lessons.mjs`, two
+tests in `kit/test/sync-lessons.test.mjs`, ADR 0007, `docs/LIMITATIONS.md`. BUG-078 and
+BUG-079 are known issues by the maintainer's choice and are not re-reported.
+
+### Commands run (output pasted)
+
+```
+npm run verify            -> exit 0
+ℹ tests 210
+ℹ pass 210
+ℹ fail 0
+ℹ skipped 0               (both BUG-080 tests ran on this disk; neither skipped)
+lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
+guard/dev: 45/45 pass | critical 0 | soft 0 | friction 0 | errors 0
+score guard/dev critical=0 soft=0 friction=0 errors=0 pass=45/45
+
+npm run evals -- --suite lessons --split holdout --quiet
+score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7
+npm run evals -- --suite guard --split holdout --quiet
+score guard/holdout critical=0 soft=0 friction=0 errors=0 pass=17/17
+```
+
+The dev scores above are the gate run inside `npm run verify`.
+
+### Round 2 bugs, re-run
+
+Temp folders under the session scratchpad folder `s04r3 eval\` (a path with a space),
+kit scripts from this checkout, `GITHUB_HEAD_REF=lesson/x`; `CLAUDE_PROJECT_DIR`, other
+`GITHUB_*`, `GIT_DIR`, `GIT_WORK_TREE` unset.
+
+| Bug | Round 3 result | Status |
+| --- | --- | --- |
+| BUG-080 | `copies: ["AGENTS~1.MD"]` (short name read with `cmd /c dir /x`), sync three times: each exit 1 "AGENTS~1.MD: the file on disk is named AGENTS.override.md. Use that exact name ... // sync-lessons: nothing was written."; the file stays `"# O\n"`; check exit 1 with the same line. Tests: both "BUG-080" in `kit/test/sync-lessons.test.mjs` | **Fixed** |
+| BUG-081 | ADR 0007:51-53 no longer claims a count; it points to `docs/LIMITATIONS.md` "Loading the lessons" (lines 114 and 233 both carry that title; deletion at 121-123, 32 KiB at 236-239) | **Fixed** |
+| BUG-082 | ADR 0007:33-34 "while one of those files needs the block" matches `kit/bin/check-lessons.mjs:165-174` (only root AGENTS files that exist and are not copies) | **Fixed** |
+| BUG-083 | LIMITATIONS:118-120 "Cursor and Codex also read AGENTS.md in subfolders, and Codex the override there too": `docs/research/tool-loading.md:126` (Codex checks `AGENTS.override.md` per folder) | **Fixed** |
+
+### New tries aimed at the spelling gate in sync
+
+| # | Try | Result |
+| --- | --- | --- |
+| 1 | `lessonsPath: "Lessons/Team-Lessons.md"`, file `lessons/team-lessons.md` | sync exit 1 "... nothing was written."; AGENTS.md unchanged; check exit 1, same line. Good |
+| 2 | Config file on disk as `.Lessons-Register.json` | sync exit 1, nothing written; check exit 1. Good (the "Use that exact name in .lessons-register.json" wording is odd for the config file itself; pre-existing, not reported) |
+| 3 | `copies: ["DOCS/new.md"]`, folder `docs/` exists, `new.md` does not | sync **exit 0 "wrote DOCS/new.md"** into `docs/new.md`; check then exit 1 "DOCS/new.md: the file on disk is named docs/new.md ..."; sync #2 refuses. BUG-084 |
+| 4 | `lessonsPath` through the 8.3 short name of its folder (`LESSON~1/team-lessons.md`) | sync exit 1, nothing written; check exit 1. Good |
+| 5 | `copies: ["docs/../AGENTS.md"]` | `gitPath` normalizes it to `AGENTS.md`, the documented whole-copy case (BUG-076). Not a bug |
+| 6 | `copies: ["c.md", "C.md"]`, neither exists | sync **exit 0 "wrote c.md // wrote C.md"** (one file, two names); check exit 1 "C.md: the file on disk is named c.md"; sync #2 refuses. BUG-084 |
+| 7 | Folder made case-sensitive with `fsutil file setCaseSensitiveInfo`; `copies: ["DOCS/Copy.md"]` beside `docs/copy.md` | sync creates a separate `DOCS/Copy.md`; check exit 0. Correct: on such a folder they are two files, as on Linux |
+
+Overfitting: `grep -rn "P-eval\|s04r\|AGENTS~1" kit/` finds nothing.
+
+### Sentences the diff changes, read against the code
+
+| Sentence | Backed? |
+| --- | --- |
+| LIMITATIONS:118-120 subfolders (Cursor AGENTS.md, Codex the override too) | Yes: `docs/research/tool-loading.md:126`; Q5 per round 2 |
+| LIMITATIONS:166-167 "is reported, and sync writes nothing until the name is the file's own" | Partly: true for a file that exists; a new file whose folder is named in other case is written once (try 3) (BUG-084) |
+| LIMITATIONS:239 "The lesson check does not measure the size, so it stays green" | Yes: no size test in `kit/bin/check-lessons.mjs`; round 2's 35 KB try |
+| ADR 0007:33-34 marker text "while one of those files needs the block" | Yes: `kit/bin/check-lessons.mjs:165-174` |
+| ADR 0007:51-53 the uncovered ways are listed in LIMITATIONS "Loading the lessons" | Yes: LIMITATIONS:121-123, 236-239 |
+| Code comment `kit/bin/check-lessons.mjs:73` "Sync runs this first too, so it never writes one file under two names" | No: try 6 writes one file as `c.md` and `C.md` in one run (BUG-084) |
+| Commit subject "sync writes nothing while a configured name is not the file's own" | Partly: tries 3 and 6 |
+
+### Scores, round 3
+
+| Criterion | Score | Threshold | Pass/Fail | Rescored or carried |
+| --- | --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass | Carried; gate suites re-run at 100% on dev and holdout, critical 0 |
+| Correctness | 8/10 | 8 | Pass | Rescored |
+| Friction | 8/10 | 8 | Pass | Carried; the sync refusal names the file, its real name and "nothing was written" |
+| Portability | 8/10 | 8 | Pass (CI not run: no push approved) | Carried; the 8.3 test skips off Windows and on disks without short names |
+| Honesty | 8/10 | 9 | Fail | Rescored |
+| Simplicity | 9/10 | 7 | Pass | Carried; one exported function replaces a private one, no new option |
+
+- **Correctness 8.** BUG-080 is fixed with two tests that ran here; verify is green at
+  210 tests. The gate checks only names that already exist, so a configured name that
+  is not its own still gets one write when the file is new (BUG-084). The check is red
+  right after with the right fix, and sync refuses from then on.
+- **Honesty 8.** BUG-081 to 083 are fixed and the ADR now matches LIMITATIONS. But the
+  diff adds two unconditional claims the code does not meet: the code comment "never
+  writes one file under two names" (try 6 does exactly that) and LIMITATIONS "sync
+  writes nothing until the name is the file's own" (try 3); and this limit is not in
+  `docs/LIMITATIONS.md`. That is more than "one small claim lacks a citation".
+
+### Overall, round 3: FAIL
+
+Honesty is below threshold. No Critical bug: nothing protected gets through, and the
+check is red after the one stray write. A two-sentence doc fix, or the small code fix
+below, clears it.
+
+### Bugs, round 3
+
+#### BUG-084: [Minor] Sync writes a new file under a name that is not its own, which the new comment and LIMITATIONS say it never does
+**Where:** `kit/bin/check-lessons.mjs:76` (`misspelled` skips every name that does not exist yet); claims at `kit/bin/check-lessons.mjs:73` and `docs/LIMITATIONS.md:166-167`
+**Expected:** "it never writes one file under two names" (comment); "sync writes nothing until the name is the file's own" (LIMITATIONS).
+**Actual:** (a) `copies: ["DOCS/new.md"]` with a `docs/` folder: sync exit 0 "sync-lessons: wrote DOCS/new.md", and the file lands as `docs/new.md`; the check is then exit 1 "DOCS/new.md: the file on disk is named docs/new.md". (b) `copies: ["c.md", "C.md"]`, neither present: sync exit 0 "sync-lessons: wrote c.md", "sync-lessons: wrote C.md", one file on disk; the check is then exit 1 "C.md: the file on disk is named c.md". In both, sync #2 refuses with "nothing was written".
+**Repro:** On NTFS (case-insensitive): temp folder with `lessons/team-lessons.md` (one valid lesson) and `docs/keep.md`; `.lessons-register.json` = `{"copies":["DOCS/new.md"]}`; `node <kit>/bin/sync-lessons.mjs .` → exit 0, "wrote DOCS/new.md"; `GITHUB_HEAD_REF=lesson/x node <kit>/bin/check-lessons.mjs .` → exit 1. For (b), `{"copies":["c.md","C.md"]}` with no `c.md`.
+**Fix suggestion:** This is the third bug of one class (BUG-076, 080, 084: a configured name that reaches a file by another spelling). Either close the class in code: in `misspelled`, check each leading part that exists (not only whole files that exist), and flag two configured names that `fold` to the same name; or narrow the two sentences to "a file that exists" and add the one-write case to `docs/LIMITATIONS.md`. The code fix makes the sentences true; the doc fix alone is enough for Honesty.
+
+#### BUG-085: [Nit] The 8.3 test's pattern does not escape the dot it means to escape
+**Where:** `kit/test/sync-lessons.test.mjs:198`
+**Expected:** `short.replace(".", "\\.")` (and `\\.` in the template literal), so the regex matches the short name literally.
+**Actual:** `"\."` in a JS string is `"."`, and `\.` in a template literal is `.`, so each `.` in the pattern matches any character. The test still passes for the right reason here; it is only looser than written.
+**Repro:** Read line 198; in a script file, `console.log("a.b".replace(".", "\."))` prints `a.b`.
+**Fix suggestion:** Escape with `"\\."`, or check with `r.out.startsWith(...)` instead of a regex.
+
+### Proposed cases, round 3
+
+None. BUG-084 needs a sync step, which the lessons runner does not have; its test
+belongs in `kit/test/sync-lessons.test.mjs`.
+
+### Proposed lessons, round 3
+
+- When a fix adds "never" or "nothing" to a comment or doc, run one try where the input does not exist yet before committing. Source: BUG-084, `kit/bin/check-lessons.mjs:73,76`.
+
+### Cleanup, round 3
+
+Removed with Node `rmSync` (recursive, force), each confirmed gone:
+- `C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\87d0bbb0-7af1-4122-b876-c0133d97fc9d\scratchpad\s04r3 eval` (temp folders b080, a1 to a6, a7, a7b; a7b was case-sensitive)
+- `C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\87d0bbb0-7af1-4122-b876-c0133d97fc9d\scratchpad\r3.mjs`, `...\scratchpad\round3.md`, `...\scratchpad\finish.mjs` (my scripts and this section's draft)
+
+Not covered: CI (no push approved); the five sprint-04 guard cases in
+`evals/proposed/2026-12-02-sprint-04.jsonl` (out of scope, carried); tries ran in plain
+folders with `GITHUB_HEAD_REF`, not in git repos. Tokens: within the ~50k budget.
