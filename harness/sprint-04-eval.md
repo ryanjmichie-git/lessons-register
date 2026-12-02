@@ -165,3 +165,154 @@ Not covered within the token budget: running the five sprint-04 proposed guard c
 (`evals/proposed/2026-12-02-sprint-04.jsonl`) to confirm the commit message's
 "4 critical misses, one near miss allowed"; a line-by-line read of
 `docs/research/tool-loading.md` against its sources.
+
+## Round 2 (scoped, 2026-12-02)
+
+Scope, as approved by the maintainer: `git diff d70c0b7..fcca301` (commits `c2bb81e`,
+`fcca301`): `syncPlan` and the new `blockEntry` in `kit/bin/check-lessons.mjs`, one
+condition in `kit/bin/sync-lessons.mjs`, their tests, ADR 0007, `docs/LIMITATIONS.md`,
+`.claude/skills/propose-lesson/SKILL.md`, `tests/dev-hooks.test.mjs`. BUG-078 and
+BUG-079 are known issues by the maintainer's choice and are not re-reported.
+
+### Commands run (output pasted)
+
+```
+npm run verify            -> exit 0
+ℹ tests 208
+ℹ pass 208
+ℹ fail 0
+lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+guard/dev: 45/45 pass | critical 0 | soft 0 | friction 0 | errors 0
+
+npm run evals -- --suite lessons
+score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
+npm run evals -- --suite guard
+score guard/dev critical=0 soft=0 friction=0 errors=0 pass=45/45
+npm run evals -- --suite lessons --split holdout --quiet
+score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7
+npm run evals -- --suite guard --split holdout --quiet
+score guard/holdout critical=0 soft=0 friction=0 errors=0 pass=17/17
+node scripts/dev/check-harness.mjs
+check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
+
+Round 1 proposed cases (evals/proposed/2026-12-02-evaluator-sprint-04.jsonl), through
+evals/run.mjs runLessons with kit/bin/check-lessons.mjs (id, expect, actual, result):
+P-eval-04-01 fail fail pass | AGENTS.override.md: has no team-lessons block, ...
+P-eval-04-02 fail fail pass | AGENTS.override.md: has no team-lessons block, ...
+```
+
+### Round 1 bugs, re-run
+
+All in temp git repos (a `main` commit, then `lesson/x`) under the session scratchpad
+folder `s04r2 eval\` (a path with a space), kit scripts from this checkout,
+`CLAUDE_PROJECT_DIR`, `GITHUB_*`, `GIT_DIR`, `GIT_WORK_TREE` unset.
+
+| Bug | Repro (round 1) | Round 2 result | Status |
+| --- | --- | --- | --- |
+| BUG-074 | sync, add `AGENTS.override.md` = `# Override`, check | check exit 1 "AGENTS.override.md: has no team-lessons block, so lessons/team-lessons.md does not reach Codex, which reads it in place of AGENTS.md."; sync writes it; check exit 0; sync again "nothing to change". Tests: "BUG-074" in `kit/test/check-lessons.test.mjs` and `kit/test/sync-lessons.test.mjs` | **Fixed** |
+| BUG-075 | register line with `<!-- team-lessons:end -->`; sync, check, sync | sync exit 1 "lessons/team-lessons.md:4: this line holds the text that marks the lessons block in AGENTS.md, so the block cannot be told apart. Reword the line."; AGENTS.md unchanged (`"# Agents\n"`); check and sync #2 print the same line. Tests: both "BUG-075" | **Fixed** |
+| BUG-076 | `copies: ["agents.md"]`, `agents.md` = `old`; sync, check, sync, check | sync "wrote agents.md" only; check exit 0; sync #2 "nothing to change"; check exit 0. Tests: both "BUG-076" | **Fixed** |
+| BUG-077 | `git ls-files .claude/skills` | `.claude/skills/propose-lesson/SKILL.md` tracked; `cmp` with the template: identical; `tests/dev-hooks.test.mjs` "sprint 04: ... byte for byte" passes | **Fixed** |
+
+### New tries aimed at the changed `syncPlan`
+
+| # | Try | Result |
+| --- | --- | --- |
+| 1 | `copies: ["AGENTS.MD"]`, file `AGENTS.md` on NTFS | sync writes the copy only; check exit 1 "AGENTS.MD: the file on disk is named AGENTS.md. Use that exact name ..."; sync #2 "nothing to change". Red with the fix; stable |
+| 2 | `copies: ["AGENTS.md "]` and `["AGENTS.md."]` (names Win32 trims) | Node creates literal files `AGENTS.md ` and `AGENTS.md.` beside AGENTS.md; check exit 0; sync #2 "nothing to change". AGENTS.md keeps its block. No harm |
+| 3 | Override spelled `agents.override.md` on disk, no AGENTS.md | check exit 1 (no block); sync writes into the lower-case file; check exit 0 |
+| 4 | `copies: ["AGENTS.override.md"]` with AGENTS.md | sync writes both; check exit 0; sync #2 "nothing to change" |
+| 5 | `AGENTS.override.md` is a folder | check and sync exit 1 "AGENTS.override.md: cannot read it (EISDIR)." Names the file |
+| 6 | `copies: ["AGENTS.md"]`, override without the block | check exit 1 on the override; sync fixes it; check exit 0 |
+| 7 | Register line with the end marker in upper case, with no spaces, with the start marker; a lone-CR register | Upper-case and no-space variants are not markers to `findBlock` either: sync and check green and stable (consistent). Start marker and lone-CR register: refused at line 4 |
+| 8 | `copies: ["AGENTS~1.MD"]` (the 8.3 short name of AGENTS.override.md) | sync rewrites the file on every run (BUG-080); the check stays red with the right fix |
+| 9 | AGENTS.md with 34,812 bytes of text above the synced block | check exit 0 "ok". Codex stops at 32 KiB (Q8); see BUG-081 |
+
+Overfitting: `grep -rn "P-eval\|hides the lessons block\|at most one file per folder" kit/`
+finds nothing.
+
+### Doc sentences read against the code
+
+| Sentence | Backed? |
+| --- | --- |
+| LIMITATIONS:116-117 "Only the top folder's AGENTS.md and AGENTS.override.md carry the block" | Yes: `AGENTS` in `kit/bin/check-lessons.mjs:21`; tries 3, 6 |
+| LIMITATIONS:117-118 Codex reads the override in place of AGENTS.md (Q8) | Yes: `docs/research/tool-loading.md:126` |
+| LIMITATIONS:118-119 "Cursor and Codex also read these files in subfolders" | Partly: Q5 (`docs/research/tool-loading.md:92-93`) gives Cursor AGENTS.md only (BUG-083) |
+| LIMITATIONS:123-125 a fallback file name; the check does not look at it | Yes: `docs/research/tool-loading.md:126,129`; `syncPlan` reads no fallback |
+| LIMITATIONS:126-128 a marker line fails while an AGENTS file needs the block; harmless otherwise | Yes: `kit/bin/check-lessons.mjs:169-174`; test "BUG-075" |
+| ADR 0007:20 table row (the override in its place) | Yes: Q8 |
+| ADR 0007:29-30 a root override carries the block too | Yes |
+| ADR 0007:31-33 the check fails "when a register line holds the marker text" | No: only when a root AGENTS file needs the block (BUG-082) |
+| ADR 0007:48-51 "One way remains ...: deleting the whole AGENTS.md" | No: try 9 is a second way, already in LIMITATIONS:233-236 (BUG-081) |
+
+### Scores, round 2
+
+| Criterion | Score | Threshold | Pass/Fail | Rescored or carried |
+| --- | --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass | Carried; gate suites re-run at 100% on dev and holdout, critical 0 |
+| Correctness | 8/10 | 8 | Pass | Rescored |
+| Friction | 8/10 | 8 | Pass | Carried; the new messages name the file and the fix |
+| Portability | 8/10 | 8 | Pass (CI not run: no push approved) | Carried |
+| Honesty | 8/10 | 9 | Fail | Rescored |
+| Simplicity | 9/10 | 7 | Pass | Carried; `blockEntry` replaces the inline block logic, no new option |
+
+- **Correctness 8.** BUG-074 to 077 are fixed, each with a test; verify is green at 208
+  tests. One untested edge remains: a copy named by its 8.3 short name makes sync
+  rewrite a file on every run (BUG-080), though the check stays red with the right fix.
+- **Honesty 8.** The commit subjects claim only what the diff holds. But the rewritten
+  ADR rationale again claims an exhaustive guarantee the kit does not give (BUG-081), in
+  the same sentence round 1's BUG-074 flagged, and a second ADR sentence states a failure
+  the check does not raise (BUG-082). LIMITATIONS has every limit; the ADR contradicts it.
+
+### Overall, round 2: FAIL
+
+Honesty is below threshold. No Critical bug. The Honesty fixes are sentence edits.
+
+### Bugs, round 2
+
+#### BUG-080: [Minor] A copy named by an 8.3 short name makes sync rewrite AGENTS.override.md on every run
+**Where:** `kit/bin/check-lessons.mjs:165` (`fold` compares names, not files); `kit/bin/sync-lessons.mjs:36-44` (sync never runs the check's `checkSpelling`)
+**Expected:** "a second run changes nothing" (`kit/test/sync-lessons.test.mjs` "BUG-076"), or sync refuses a configured name that is not the file's own, as the check does.
+**Actual:** sync #1 "wrote AGENTS~1.MD", "wrote AGENTS.override.md" (the same file; the block wins); sync #2 "wrote AGENTS~1.MD" (the plain copy wins); sync #3 "wrote AGENTS.override.md". The check stays red with "AGENTS~1.MD: the file on disk is named AGENTS.override.md. Use that exact name ...", and following it fixes the repo.
+**Repro:** On Windows with 8.3 names on: temp repo on `lesson/x` with `lessons/team-lessons.md` and `AGENTS.override.md` = `# O`; `cmd /c dir /x` to read the short name (here `AGENTS~1.MD`); `.lessons-register.json` = `{"copies":["AGENTS~1.MD"]}`; run `node <kit>/bin/sync-lessons.mjs .` three times.
+**Fix suggestion:** This is the second bug of one class (a copy that reaches an AGENTS file by another name, after BUG-076). Close the class rather than patch it: have sync run the check's spelling check on `copies` first and write nothing when a name is not the file's own.
+
+#### BUG-081: [Minor] ADR 0007 says one way remains to cut Codex off with a green check; there is a second
+**Where:** `docs/decisions/0007-tool-loading.md:48-51`
+**Expected:** The rationale names every way it knows, or does not claim a count. `docs/LIMITATIONS.md:233-236` already records that Codex stops at 32 KiB (`project_doc_max_bytes`, Q8).
+**Actual:** "One way remains (`docs/LIMITATIONS.md`): deleting the whole AGENTS.md." Text above the block that pushes it past 32 KiB keeps the check green: an AGENTS.md of 35,016 bytes with the block at byte 34,812 gives `check-lessons: ok (lessons/team-lessons.md, 1 lessons)`, exit 0.
+**Repro:** Temp repo on `lesson/x` with the register and `AGENTS.md` = `# Agents`; `node <kit>/bin/sync-lessons.mjs .`; insert 34 KB of text after the heading; `node <kit>/bin/check-lessons.mjs .` → exit 0.
+**Fix suggestion:** "Two ways remain (`docs/LIMITATIONS.md`): deleting the whole AGENTS.md, and text above the block that pushes it past Codex's 32 KiB." Or drop the count.
+
+#### BUG-082: [Minor] ADR 0007 says a marker line in the register fails the check; it fails only when an AGENTS file needs the block
+**Where:** `docs/decisions/0007-tool-loading.md:31-33`; code at `kit/bin/check-lessons.mjs:169-174`
+**Expected:** The condition `docs/LIMITATIONS.md:126-128` states ("while an AGENTS file needs the block").
+**Actual:** The ADR lists "when a register line holds the marker text" with the unconditional failures. With no root AGENTS file, or with AGENTS.md as a configured copy, the check passes (test "BUG-075" asserts `drift(t, {}, register).code === 0`).
+**Repro:** Read the last assertion of the "BUG-075" test in `kit/test/check-lessons.test.mjs` next to ADR 0007:31-33.
+**Fix suggestion:** "...; when a register line holds the marker text and an AGENTS file needs the block; ..."
+
+#### BUG-083: [Nit] LIMITATIONS says Cursor reads AGENTS.override.md in subfolders
+**Where:** `docs/LIMITATIONS.md:118-119`
+**Expected:** Q5 (`docs/research/tool-loading.md:92-93`) documents AGENTS.md for Cursor, not the override.
+**Actual:** "Cursor and Codex also read these files in subfolders", where "these files" are AGENTS.md and AGENTS.override.md.
+**Repro:** `grep -n "override" docs/research/tool-loading.md` (Q8, Codex, only).
+**Fix suggestion:** "Cursor and Codex also read AGENTS.md in subfolders, and Codex the override; ..."
+
+### Proposed cases, round 2
+
+None. Every new try that matters to the check is red already, or is a documented limit
+(try 9). BUG-080 needs a sync step, which the lessons runner does not have; its test
+belongs in `kit/test/sync-lessons.test.mjs`.
+
+### Proposed lessons, round 2
+
+- When a fix rewrites a sentence that claims a guarantee, check the new sentence against every limit in `docs/LIMITATIONS.md` before committing. Source: BUG-081, `docs/decisions/0007-tool-loading.md:48-51` against `docs/LIMITATIONS.md:233-236`.
+
+### Cleanup, round 2
+
+Removed with Node `rmSync` (recursive, force), each confirmed gone:
+- `C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\87d0bbb0-7af1-4122-b876-c0133d97fc9d\scratchpad\s04r2 eval` (temp repos r074, r075, r076, n1, n2sp, n2dot, n3 to n6, n7case, n7nospace, n7start, n7cr, n8)
+- `...\scratchpad\r2.mjs`, `...\scratchpad\r2b.mjs`, `...\scratchpad\r2c.mjs` (my scripts), and `...\scratchpad\round2.md` (this section's draft)
+
+Not covered: the five sprint-04 guard cases in `evals/proposed/2026-12-02-sprint-04.jsonl`
+(out of scope, carried from round 1); CI. Tokens: within the ~60k budget.
