@@ -6,9 +6,12 @@
 //   `npm run verify` when package.json has a verify script. With neither, the gate
 //   is idle and says so. A config it cannot use runs nothing and says so.
 // - On failure it blocks the stop and hands Claude the tail of the output.
+// - If HEAD and the working tree are as they were at the last pass, it skips the run.
+// - State and one log line per run go to .claude/logs/, a folder that ignores itself.
 
 import { spawn, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,9 +21,41 @@ const DEFAULT_TIMEOUT_SECONDS = 300;
 
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/i.test(key)));
 
-function git(cwd, args) {
-  const r = spawnSync("git", args, { cwd, env: gitEnv, maxBuffer: 1024 * 1024 * 1024, windowsHide: true });
+function git(cwd, args, input) {
+  const r = spawnSync("git", args, { cwd, input, env: gitEnv, maxBuffer: 1024 * 1024 * 1024, windowsHide: true });
   return r.status === 0 ? r.stdout : null;
+}
+
+function sha256(...parts) {
+  const hash = createHash("sha256");
+  for (const part of parts) hash.update(part).update("\0");
+  return hash.digest("hex");
+}
+
+// HEAD, the index and the working tree, untracked files' contents included
+// (the diff's `index` line carries the hash of each changed file, binary ones too).
+// No git, no commit yet or any git error: null, so verify runs.
+function fingerprint(root, command, seconds) {
+  const parts = [
+    git(root, ["rev-parse", "--verify", "-q", "HEAD"]),
+    git(root, ["status", "--porcelain", "-z", "--untracked-files=all"]),
+    git(root, ["diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color"]),
+  ];
+  const untracked = git(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
+  if (untracked === null || parts.includes(null)) return null;
+  const names = untracked.toString("utf8").split("\0").filter(Boolean);
+  const blobs = names.length === 0 ? "" : git(root, ["hash-object", "--stdin-paths"], names.join("\n"));
+  if (blobs === null) return null;
+  return sha256(command, String(seconds), ...parts, blobs);
+}
+
+function loadState(file) {
+  try {
+    const state = JSON.parse(readFileSync(file, "utf8"));
+    return state !== null && typeof state === "object" ? state : {};
+  } catch {
+    return {};
+  }
 }
 
 function repoRoot(start) {
@@ -78,18 +113,42 @@ function run(command, cwd) {
   });
 }
 
-async function gate(start) {
+async function gate(start, active) {
   const root = repoRoot(start);
+  const logDir = path.join(root, ".claude", "logs");
+  mkdirSync(logDir, { recursive: true });
+  // The folder ignores itself, so the gate's own files never change the fingerprint.
+  if (!existsSync(path.join(logDir, ".gitignore"))) writeFileSync(path.join(logDir, ".gitignore"), "*\n");
+  const stateFile = path.join(logDir, "stop-verify.json");
+  const log = (what) => appendFileSync(path.join(logDir, "stop-verify.log"), `${new Date().toISOString()} ${what} (stop_hook_active=${active})\n`);
+
   const config = readConfig(root);
   if (config.error) {
+    log(`config error: ${config.error}`);
     return { systemMessage: `Stop gate: ${CONFIG} ${config.error}. Verify did not run. Fix the file on a lesson/* branch.` };
   }
   const command = config.verify ?? npmVerify(root);
   if (command === null) {
+    log("idle: no verify command");
     return { systemMessage: `Stop gate idle: no verify command. Set "verify" in ${CONFIG}, or add a "verify" script to package.json.` };
   }
+  const seconds = config.timeout ?? DEFAULT_TIMEOUT_SECONDS;
+  const key = fingerprint(root, command, seconds);
+  if (key !== null && key === loadState(stateFile).passKey) {
+    log("skip: unchanged since the last pass");
+    return null;
+  }
+
+  const started = Date.now();
   const r = await run(command, root);
-  if (r.code === 0) return null;
+  const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
+  if (r.code === 0) {
+    writeFileSync(stateFile, JSON.stringify({ passKey: key }));
+    log(`pass in ${took}`);
+    return null;
+  }
+  writeFileSync(stateFile, JSON.stringify({}));
+  log(`fail in ${took}: block`);
   return {
     decision: "block",
     reason: `\`${command}\` failed. Fix the cause before you finish; do not weaken, skip or delete the check.\n\n${r.output.trim()}`,
@@ -106,7 +165,7 @@ async function main() {
     // No or bad input: still run the gate.
   }
   const start = process.env.CLAUDE_PROJECT_DIR || (typeof input.cwd === "string" && input.cwd) || process.cwd();
-  const result = await gate(start);
+  const result = await gate(start, input.stop_hook_active === true);
   if (result) process.stdout.write(JSON.stringify(result));
 }
 

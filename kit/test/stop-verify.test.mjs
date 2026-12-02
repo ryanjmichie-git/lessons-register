@@ -40,6 +40,21 @@ const config = (dir, value) => write(dir, ".lessons-register.json", typeof value
 const check = (dir, body) => write(dir, "check.cjs", `const fs = require("node:fs");\n${body}\n`);
 const PASS = "process.exit(0);";
 const FAIL = 'console.log("2 tests failed"); process.exit(1);';
+// Counts its runs in count.txt, which git ignores through .git/info/exclude: the
+// repos have no .gitignore, so the gate's own folder must keep itself out of git.
+const COUNT = 'const f = "count.txt"; fs.writeFileSync(f, String(Number(fs.existsSync(f) ? fs.readFileSync(f, "utf8") : 0) + 1));';
+const runs = (dir) => Number(readFileSync(join(dir, "count.txt"), "utf8"));
+const logLines = (dir) => readFileSync(join(dir, ".claude", "logs", "stop-verify.log"), "utf8").trim().split("\n");
+
+function counted(body = PASS) {
+  const r = repo();
+  config(r.dir, { verify: "node check.cjs" });
+  check(r.dir, `${COUNT}\n${body}`);
+  write(r.dir, ".git/info/exclude", "count.txt\n");
+  r.g("add", "-A");
+  r.g("commit", "-q", "-m", "verify");
+  return r;
+}
 
 // Runs the gate as Claude Code would: JSON on stdin, CLAUDE_PROJECT_DIR set.
 function stop(dir, input = {}, env = { CLAUDE_PROJECT_DIR: dir }) {
@@ -149,4 +164,65 @@ test("decision 4: on Windows a git.exe or node.exe in the repo is not run", { sk
   check(dir, 'if (process.execPath.toLowerCase().startsWith(process.cwd().toLowerCase())) fs.writeFileSync("planted.txt", "node"); process.exit(0);');
   assert.equal(stop(dir), null);
   assert.equal(existsSync(join(dir, "planted.txt")), false);
+});
+
+// R3.3, decisions 6 and 7: skip when nothing changed since the last pass. R3.5: the log.
+
+test("R3.3: skips the run when nothing changed since the last pass; one log line per run", () => {
+  const { dir, g } = counted();
+  assert.equal(stop(dir), null);
+  assert.equal(stop(dir), null);
+  assert.equal(runs(dir), 1, "the second stop was skipped");
+  assert.equal(g("status", "--porcelain", "--untracked-files=all").stdout, "", "decision 7: the gate's own folder stays out of git status");
+  const log = logLines(dir);
+  assert.equal(log.length, 2);
+  assert.match(log[0], /pass/);
+  assert.match(log[1], /skip/);
+});
+
+test("decision 6: a tracked edit, a new file, its content, a binary edit and a commit each run verify again", () => {
+  const { dir, g } = counted();
+  write(dir, "pic.bin", Buffer.from([0, 1, 2, 3]));
+  g("add", "pic.bin");
+  g("commit", "-q", "-m", "binary");
+  stop(dir);
+  let expected = 1;
+  const steps = [
+    ["a tracked edit", () => write(dir, "README.md", "changed\n")],
+    ["a new file", () => write(dir, "new.txt", "a\n")],
+    ["the new file's content", () => write(dir, "new.txt", "b\n")],
+    ["a binary edit", () => write(dir, "pic.bin", Buffer.from([0, 1, 2, 4]))],
+    ["the same binary edited again", () => write(dir, "pic.bin", Buffer.from([0, 1, 2, 5]))],
+    ["a commit", () => g("commit", "-q", "-am", "edits")],
+    ["an empty commit (HEAD alone moves)", () => g("commit", "-q", "--allow-empty", "-m", "empty")],
+  ];
+  for (const [what, change] of steps) {
+    change();
+    stop(dir);
+    expected += 1;
+    assert.equal(runs(dir), expected, what);
+    stop(dir);
+    assert.equal(runs(dir), expected, `${what}, then nothing: skipped`);
+  }
+});
+
+test("R3.3: a failure is never skipped, and outside git verify runs every time", () => {
+  const { dir } = counted(FAIL);
+  stop(dir);
+  stop(dir);
+  assert.equal(runs(dir), 2);
+  const plain = folder();
+  config(plain, { verify: "node check.cjs" });
+  check(plain, `${COUNT}\n${PASS}`);
+  stop(plain);
+  stop(plain);
+  assert.equal(runs(plain), 2);
+});
+
+test("decision 7: state the gate cannot read counts as empty", () => {
+  const { dir } = counted();
+  stop(dir);
+  write(dir, ".claude/logs/stop-verify.json", "{not json");
+  assert.equal(stop(dir), null);
+  assert.equal(runs(dir), 2);
 });
