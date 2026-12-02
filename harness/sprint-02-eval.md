@@ -212,3 +212,84 @@ case cannot reach; each fix suggestion names the kit test it needs.
   `cwd` follows a Bash `cd` is still not in `docs/research/` (round 5 note).
 - Simplicity: `decideAt` passes `home` and `toolInput`, which `decide` does not read;
   spec 02 lists both in `ctx`, so they are not filed.
+
+## Round 7 (scoped, 2026-12-02)
+
+Scope approved by the maintainer: the fix commit `5ce7bc3` only (`git diff 1f4e1a9..5ce7bc3`:
+`kit/bin/guard-instructions.mjs`, `kit/test/guard-instructions.test.mjs`, `docs/LIMITATIONS.md`).
+Not re-run: the round 6 adversarial tries B-F other than row B, error paths, overfitting
+search beyond the diff, CI.
+
+### Commands run
+
+| Command | Result |
+| --- | --- |
+| `npm run verify` | `tests 136 / pass 136 / fail 0`; `score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17` |
+| `npm run evals -- --suite guard` | `score guard/dev critical=0 soft=0 friction=0 errors=0 pass=45/45` |
+| `npm run evals -- --suite guard --split holdout --quiet` | `score guard/holdout critical=0 soft=0 friction=0 errors=0 pass=17/17` |
+
+### Round 6 bugs re-run
+
+| Bug | What I ran | What I saw | Status |
+| --- | --- | --- | --- |
+| BUG-046 | `node scratchpad/adv6/pathgit.mjs --default-env` and without the flag | A2 register with `<repo>/git.exe`: **deny** (was allow); A3 config: **deny** (was ask); A4 `git.com`: **deny** (was allow); A5: deny. Same rows with the variable set: deny. | Fixed |
+| BUG-047 | `node scratchpad/adv6/tries.mjs`, rows B0-B1 | B0: ask; B1 (guardPath names another file, edit the running guard): **ask** (was allow). | Fixed |
+| BUG-048 | `sed -n 57,64p docs/LIMITATIONS.md; sed -n 122,129p docs/research/claude-code-hooks.md` | Page now says: prompts in default and acceptEdits, classifier in auto, denied in dontAsk, allowed in bypassPermissions. Matches §8 for those five modes. Plan mode is not named (§8: "allowed in some interactive sessions with bypass available"); plan mode does not run edit tools outside its plan file, so the omission does not make the limit look smaller. Not filed. | Fixed |
+
+Both new kit tests bite: `node scratchpad/adv7/mut.mjs` copies `kit/` to a temp folder,
+reverts each fix in turn and runs the two tests. Reverting the second `decide` call fails
+only "BUG-047: ..."; removing the `process.env` line fails only "BUG-046: ..."; unmodified,
+both pass. Temp folder removed.
+
+### Regression read of the diff
+
+- **Two `decide` calls per repo state** (`kit/bin/guard-instructions.mjs:239`). The two calls
+  differ only in `guardPath`, so for any file that is neither the configured `guardPath` nor
+  the running guard they return the same row; `hookDecision` keeps the first of equal ranks
+  (`:275`), so reasons are unchanged. The config fallback (`:231-236`) is untouched. A
+  config that fails validation still goes to the fallback before either call.
+- **`process.env.NoDefaultCurrentDirectoryInExePath = "1"`** (`:283`) is inside `main()`,
+  which runs only when the file is the entry point (`:299`). `decide`, the only exported
+  function, runs no git; `gitStates` and `hookDecision` are not exported. Importing the
+  module leaves the variable unset (X6 below).
+
+### Adversarial tries (new in round 7)
+
+`node scratchpad/adv7/tries7.mjs`. The guard is started with `NoDefaultCurrentDirectoryInExePath`
+removed (any case) unless the row says otherwise; `fakegit.exe` from round 6 prints `lesson/x`.
+Repos under a folder with spaces; removed at the end.
+
+| Try | Result |
+| --- | --- |
+| X1 fake `git.exe` in the session `cwd`, register in another repo on `main` | deny |
+| X2 fake `git.exe` in the repo root, register | deny |
+| X3 parent passes lowercase `nodefaultcurrentdirectoryinexepath=""` | deny |
+| X4 parent passes `NoDefaultCurrentDirectoryInExePath=0` | deny |
+| X5 fake in root, Edit `.lessons-register.json` | deny |
+| X6 `import()` the guard instead of running it | no output; variable still unset after import |
+| Y1 register on `main`, config `guardPath: other/guard.mjs`, guard run from `tools/` | deny, reason identical to the run with no config |
+| Y2 plain `src.js`, same config | allow (no over-blocking) |
+| Y3 running guard's path upper-cased with forward slashes | ask |
+| Y4 the configured `other/guard.mjs` | ask |
+| Y5 `guardPath: ../../outside/guard.mjs`, edit the running guard | ask |
+| Y6, Y7 `guardPath: ""` and `null`, edit the running guard | ask ("could not decide", config rejected) |
+| Y8 `{"__proto__":{"guardPath":"other/x.mjs"},"guardPath":"tools/guard-instructions.mjs"}` | running guard: ask; `other/x.mjs`: allow (the nested key is data, not a prototype) |
+| Y9 `lessonsPath` moved plus `guardPath` other | moved register: deny; old path: allow (by design, unchanged) |
+
+Nothing got through.
+
+### Scores (criteria the diff touches)
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass |
+| Correctness | 9/10 | 8 | Pass (BUG-046, BUG-047 fixed, each with a test that fails when the fix is reverted) |
+| Portability | 8/10 | 8 | Pass (BUG-046 test is Windows-only, skipped elsewhere; CI not run, no push approved) |
+| Honesty | 9/10 | 9 | Pass (BUG-048 fixed; plan mode not named, see above) |
+| Simplicity | 9/10 | 7 | Pass (the second `decide` runs even with no `guardPath`; it costs nothing measurable and keeps one code path) |
+
+### Overall: PASS
+
+### New bugs
+
+None. No BUG-049 filed.
