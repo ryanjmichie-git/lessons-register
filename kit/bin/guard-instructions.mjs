@@ -144,9 +144,12 @@ const runGit = (args, cwd, gitDir) =>
   spawnSync("git", args, { cwd, encoding: "utf8", env: gitDir ? { ...gitEnv, GIT_DIR: gitDir } : gitEnv, windowsHide: true });
 const gitProblem = (r) => r.error?.message ?? (r.stderr.trim().split(/\r?\n/)[0] || `exit ${r.status}`);
 
+const isFile = (p) => statSync(p, { throwIfNoEntry: false })?.isFile() === true;
+const isDir = (p) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
+
 function nearestFolder(file) {
   for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
-    if (statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return dir;
+    if (isDir(dir)) return dir;
     if (path.dirname(dir) === dir) return null;
   }
 }
@@ -241,9 +244,6 @@ function decideAt(filePath, input) {
   if (inGitDir(folder)) results.push(gitFile(filePath));
   return results;
 }
-
-const isFile = (p) => statSync(p, { throwIfNoEntry: false })?.isFile() === true;
-const isDir = (p) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
 
 // A gitdir need not be named .git (a bare repo, --separate-git-dir, a worktree's gitdir).
 // It is spotted by its own files, not by asking git, which the user's git config can stop.
