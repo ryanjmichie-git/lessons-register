@@ -43,3 +43,19 @@ Same setup as above, at `c8d4531`.
   hides it the same way.
 - **s03-11:** "or documented" is a choice for the maintainer; tracked files under
   `autocrlf` act the same way in git itself.
+
+## Round 3 (at d34f97d)
+
+Same setup as above, at `d34f97d`, git 2.53.0.windows.1.
+
+| ID | Probes | Result at d34f97d | Bug |
+| --- | --- | --- | --- |
+| P-evaluator-s03-12 | Red commit inside a submodule, `.gitmodules` `ignore = all` | skipped, empty output, repo red (critical) | BUG-063 |
+| P-evaluator-s03-13 | Same, user config `diff.ignoreSubmodules = all` | skipped, empty output, repo red (critical) | BUG-063 |
+| P-evaluator-s03-14 | Near miss: same `.gitmodules`, submodule unchanged | not run as written; J1's first stop passed | — |
+| P-evaluator-s03-15 | `.claude/logs` is a file | exit 1 (`EEXIST`) at every stop, no output | BUG-064 |
+
+- **s03-12/13:** `git diff HEAD --ignore-submodules=none` prints the `Subproject commit`
+  lines that the gate's diff drops (checked by hand in the J1 repo).
+- **s03-15:** "or a systemMessage" is a choice for the maintainer; a LIMITATIONS line is
+  the other option, as with round 2's H3.

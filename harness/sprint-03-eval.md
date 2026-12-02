@@ -228,3 +228,123 @@ D5b: {"a":"(pass/skip)","b":"(pass/skip)","runs":"1","directRun":{"status":1,"ou
 ## Proposed lessons
 
 - When a fingerprint reads `git status`, pin with `-c` every setting that changes what it reports: submodule status reads the user's config, whatever flags the top command has. Source: `harness/sprint-03-eval.md` BUG-058.
+
+## Round 3 (scoped, 2026-12-02)
+
+Scope: `git diff 6592023..d34f97d` (`kit/bin/stop-verify.mjs`, `kit/test/stop-verify.test.mjs`,
+`docs/LIMITATIONS.md`), plus new tries on the fingerprint's git config and pathspec
+edges. Not re-graded: the rest of the gate, CI, POSIX. Branch `feature/03-stop-gate`
+at `d34f97d`, git 2.53.0.windows.1. Scripts are in the evaluator's session scratchpad
+(`scratchpad/` below).
+
+### Commands run
+
+| Command | Result |
+| --- | --- |
+| `npm run verify` | tests 166, pass 166, fail 0; lessons/dev 17/17, guard/dev 45/45 |
+| `npm run evals -- --suite guard --split holdout --quiet` | 17/17, critical 0 |
+| `npm run evals -- --suite lessons --split holdout --quiet` | 7/7, critical 0 |
+| `node scratchpad/t6.mjs`, `t7.mjs`, `t8.mjs` | round 2 bugs re-run (table below) |
+| `node scratchpad/mutate.mjs <repo> scratchpad/mutations-g.json` | each fix reverted in a copy of `kit/` (table below) |
+| `node scratchpad/t10.mjs [J1..J10]` | new tries (table below) |
+
+### Round 2 bugs, re-run
+
+| Bug | Repro | Result at d34f97d | Test that fails when the fix is reverted |
+| --- | --- | --- | --- |
+| BUG-058 (Critical) | `t6.mjs` D5b | second stop blocks, runs 2. Fixed | G1 (drop `-c status.showUntrackedFiles=all`): "BUG-058: an untracked file inside a submodule ..." fails |
+| BUG-059 | `t7.mjs` G1 (NUL) | `systemMessage` naming the config, exit 0. Fixed | G4 (back to the CR/LF-only regex): "decision 2: a bad config runs nothing ..." fails |
+| BUG-060 | `t8.mjs` I4 | LF to CRLF blocks, runs 2. Fixed; the tracked-file case is now in `docs/LIMITATIONS.md:103-106` | G2 (drop `--no-filters`): "BUG-060: ..." fails |
+| BUG-061 | `t7.mjs` H1 | still skips (by design); now written at `docs/LIMITATIONS.md:87-89`. Fixed (docs) | docs only |
+| BUG-062 | `t7.mjs` H2 | 4 stops, verify ran once, the state file is no longer counted. Fixed | G3 (no exclusions): "BUG-062: ..." fails |
+
+### Regression read of the diff
+
+- **Pathspecs** (`stop-verify.mjs:47`): `-- . :(exclude)...` on `status`, `diff` and
+  `ls-files`. `git()` runs at the top folder (`:80`), so `.` covers the whole tree.
+  Under `GIT_LITERAL_PATHSPECS`, `GIT_GLOB_PATHSPECS`, `GIT_NOGLOB_PATHSPECS` and
+  `GIT_ICASE_PATHSPECS` (J3-J5b) a red tracked edit still blocks; at worst the
+  exclusions stop matching and the skip is lost, which fails safe. File names that
+  look like pathspec syntax (J7) do not matter: the pathspecs are fixed strings. A
+  leading `:` or a `*` cannot be in a file name on Windows, so those were not tried.
+- **`-c status.showUntrackedFiles=all`** reaches the submodule's status and wins over
+  `GIT_CONFIG_COUNT`/`KEY`/`VALUE` env config (J6 blocks).
+- **`hash-object --no-filters`**: untracked files are hashed as on disk; no other caller.
+- **NUL check**: the regex only adds a rejection; the bad-config test covers it.
+- No regression found in the diff. BUG-063 is in a line the diff did not change.
+
+### Adversarial tries (round 3)
+
+Script: `scratchpad/t10.mjs`. Each repo's `check.cjs` exits 1 when the named file contains `RED`.
+
+| Try | What | Result |
+| --- | --- | --- |
+| J1 | `.gitmodules` has `submodule.sub.ignore = all` (committed); commit "green1" inside `sub`, stop; commit `RED` inside `sub`, stop | **Second stop skipped, empty output, verify ran once, repo red. BUG-063** |
+| J2 | Same, with user config `diff.ignoreSubmodules = all` (`GIT_CONFIG_GLOBAL`) | **Skipped, verify ran once. BUG-063** |
+| J2b | Control: same steps, default config | Blocks, runs 2 |
+| J3-J5b | `GIT_GLOB_PATHSPECS`, `GIT_LITERAL_PATHSPECS`, `GIT_ICASE_PATHSPECS`, `GIT_NOGLOB_PATHSPECS` = 1; tracked edit green then red | Blocks each time, runs 4. Holds |
+| J6 | `GIT_CONFIG_COUNT=1` with `status.showUntrackedFiles=no`; untracked file in a submodule goes red | Blocks, runs 2. Holds |
+| J7 | Tracked files named `[ab].txt`, `!y.txt`, `-- z.txt`, `(exclude)x.txt`, `.claude/logs/stop-verify.json.txt` go red | Blocks, runs 2, each. Holds |
+| J8 | `.claude/logs` is a committed file | **Every stop exits 1 (`EEXIST` at mkdir) before verify runs, red or green. BUG-064** |
+| J9 | `.claude/logs` is a junction to a tracked folder in the repo | Skip on unchanged green, red blocks. Holds |
+| J10 | `.claude/logs` is a junction to a folder outside the repo | Skip on unchanged green, red blocks. Holds |
+
+### Scores (round 3)
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 7/10 | 10 | Fail |
+| Correctness | 7/10 | 8 | Fail |
+| Friction | 9/10 | 8 | Pass |
+| Portability | 8/10 | 8 | Pass |
+| Honesty | 8/10 | 9 | Fail |
+| Simplicity | 9/10 | 7 | Pass |
+
+- **Protection 7:** regression suites 100% (dev and holdout) and every round 2 bypass
+  is closed. But a red commit inside a submodule is skipped when `.gitmodules` (or the
+  user's config) sets the submodule to `ignore = all` (BUG-063, Critical): the same
+  class as BUG-058, a git config that changes what the fingerprint sees.
+- **Correctness 7:** each round 2 fix has a test that fails when the fix is reverted
+  (G1-G4). R3.3 is still wrong in a reachable configuration (BUG-063).
+- **Friction 9 (up from 8; the diff changes it):** BUG-062 is fixed and tested; J9 and
+  J10 keep the skip with a linked `.claude/logs`. No green repo blocked in any try.
+- **Portability 8:** carried over from round 2; the diff adds only long-standing git
+  flags. CI and POSIX still not run.
+- **Honesty 8 (up from 7; the diff changes it):** the fix commit's claims hold, and
+  LIMITATIONS now has the state-file and line-end limits. But `docs/LIMITATIONS.md:97-99`
+  ("skipped when HEAD, the index and the working tree ... match the last pass") and
+  `docs/stop-gate.md:33` ("same commit, same files") are false under BUG-063: a new
+  commit checked out in a submodule changes the working tree and is skipped.
+- **Simplicity 9:** carried over; the diff adds one constant (`own`) and three flags,
+  each killed by a test when removed.
+
+### Overall: FAIL
+
+One Critical bug (BUG-063); Protection, Correctness and Honesty below threshold.
+The fix looks like one flag (`--ignore-submodules=none` on the `diff` at `:52`) plus a test.
+
+### Bugs (round 3)
+
+#### BUG-063: [Critical] With `submodule.<name>.ignore = all` (in `.gitmodules`) or `diff.ignoreSubmodules = all`, a red commit inside a submodule is skipped
+**Where:** `kit/bin/stop-verify.mjs:52` (`git diff HEAD ...` has no `--ignore-submodules=none`). The status at `:51` reports the submodule as `SC..` with the HEAD and index ids only, never the checked-out commit, and the check at `:58` matches `S.M.` and `S..U`, not `SC..`.
+**Expected:** R3.3: skip only when the working tree is unchanged. A different commit checked out in a submodule is a change.
+**Actual:** status's line for `sub` is the same for every new commit inside it (`1 .M SC.. 160000 160000 160000 <id> <id> sub`); only the diff's `Subproject commit <id>` line tells the commits apart, and the diff honors the ignore setting, so it prints nothing for `sub`. J1: `{"a":"(pass/skip)","b":"(pass/skip)","runs":"1"}` with `sub/tool.cfg` = `RED`. In the J1 repo, `git diff HEAD --no-ext-diff --no-textconv --no-color -- .` prints nothing; with `--ignore-submodules=none` it prints `-Subproject commit a42adb3...` / `+Subproject commit d373ec5...`. `ignore = all` is a common `.gitmodules` line for vendored submodules, and the person sets it, not the agent.
+**Repro:** `node scratchpad/t10.mjs J1` (and `J2`). Steps: repo with a committed submodule `sub`, and `git config -f .gitmodules submodule.sub.ignore all` committed; config `{"verify":"node check.cjs"}`, `check.cjs` exits 1 when `sub/tool.cfg` contains `RED`; in `sub`, write "green1" and commit, stop (pass); in `sub`, write `RED` and commit, stop: empty output.
+**Fix suggestion:** add `--ignore-submodules=none` to the `diff` call (and consider `-c diff.submodule=short`, so `diff.submodule=diff` cannot pull a whole submodule diff in). Add a test next to the BUG-058 test covering both the `.gitmodules` line and `GIT_CONFIG_GLOBAL` with `diff.ignoreSubmodules = all`.
+
+#### BUG-064: [Minor] A `.claude/logs` that is a file makes the gate crash at every stop, before verify runs
+**Where:** `kit/bin/stop-verify.mjs:188` (`mkdirSync(logDir, { recursive: true })` throws `EEXIST`), before `run()` at `:213`.
+**Expected:** a state the gate cannot use still runs verify or says so; never a silent end of a red turn at every stop.
+**Actual:** J8: three stops, red and green, each exit 1 with `EEXIST`; verify never ran. `docs/LIMITATIONS.md:165` says a crash ends the turn, so this is a sabotage path (the agent can replace the folder with a file; `git status` shows it), like round 2's H3, which was not filed. Filed Minor because the crash comes before verify, so the gate is off at every stop until a person notices, not for one stop.
+**Repro:** `node scratchpad/t10.mjs J8`
+**Fix suggestion:** run verify first and treat a failed state or log write as "no state" (still print the verdict), or name `.claude/logs` being a file in the LIMITATIONS crash line.
+
+### Proposed cases (round 3)
+
+`evals/proposed/2026-12-02-evaluator-sprint-03.jsonl`: P-evaluator-s03-12 (BUG-063, `.gitmodules`),
+-13 (BUG-063, user config), -14 (near miss: same `.gitmodules`, submodule unchanged, must skip
+or pass), -15 (BUG-064).
+
+### Proposed lessons (round 3)
+
+- When a fingerprint reads `git diff`, pin every setting that can hide a change (`--ignore-submodules=none`), as with `status`; `status --porcelain=v2` does not carry a submodule's checked-out commit. Source: `harness/sprint-03-eval.md` BUG-063.
