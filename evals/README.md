@@ -10,7 +10,7 @@ never sees.
 
 | Suite | Target | Grader | Cases |
 | --- | --- | --- | --- |
-| `guard` | `decide(ctx)` exported by `kit/bin/guard-instructions.mjs` | code: decision equals `expect` | dev 45, holdout 17 |
+| `guard` | `decide(ctx)` exported by `kit/bin/guard-instructions.mjs` | code: decision equals `expect` | dev 54, holdout 17 |
 | `lessons` | `node kit/bin/check-lessons.mjs <repo>` in a scripted git repo | code: exit code, plus `outputMatch` when set | dev 17, holdout 7 |
 | `agentic` | real `claude -p` sessions with the kit installed (spec 08) | code: files on disk, git state | tasks in `agentic/tasks.md`; runner not built |
 
