@@ -46,7 +46,7 @@ function main(root) {
     console.log(`sync-lessons: wrote ${file}`);
   }
   if (plan.length === 0) console.log(`sync-lessons: nothing to change; every copy matches ${config.lessonsPath}.`);
-  if (!config.copies.includes("AGENTS.md") && !["AGENTS.md", "AGENTS.override.md"].some((name) => existsSync(join(root, name)))) {
+  if (!["AGENTS.md", "AGENTS.override.md"].some((name) => existsSync(join(root, name)))) {
     console.log(`sync-lessons: no AGENTS.md at the top folder, so Cursor and Codex do not see ${config.lessonsPath}. Create one there, then run this again to add the lessons block.`);
   }
 }
