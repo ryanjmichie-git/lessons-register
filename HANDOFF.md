@@ -1,32 +1,28 @@
 # Handoff
 
-Date: 2026-12-02. Sprint 03 merged (pull request #3, `3de1e88`, CI green on both
-systems; the Stop gate's POSIX branch ran for the first time on ubuntu). Sprint 04,
-spec 05 (tool loading and the propose-lesson skill): research, contract, build, four
-evaluator rounds (FAIL, FAIL, FAIL, PASS at round 4, scoped), code-simplifier.
-Claude Code 2.1.292 on Windows 11, Node 24.14.1, git 2.53.0.windows.1. Branch
-`feature/04-tool-loading`, 16 commits on `main` (`3de1e88`), plus the handoff commit. Not pushed; no pull
-request yet.
+Date: 2026-12-02. Sprint 04 merged (pull request #4, `b5152c8`, CI green on
+windows-latest and ubuntu-latest). Sprint 04b, a spec 02 follow-up: the guard covers
+the skill folders Cursor and Codex load, `.codex/` and `AGENTS.override.md`; the red
+team found a Windows stream bypass, fixed in two rounds. Contract, build, three
+evaluator rounds (PASS, FAIL, PASS), one red-teamer run. Claude Code 2.1.292 on
+Windows 11, Node 24.14.1, git 2.53.0.windows.1. Branch `feature/04b-guard-paths`, 21
+commits on `main` (`b5152c8`), plus the handoff commit. Not pushed; no pull request yet.
 
 ## Built
 
-- `cae60a8` docs: contract approved (9 design decisions); `docs/research/tool-loading.md` and `cursor-grok-build.md` (docs-researcher).
-- `2e01bb5` docs: spec 00 (the Grok Build desktop app is Cursor) and spec 05 R5.4 ("or a skill folder").
-- `314150c` feat: R5.2: the lesson check fails when a copy or the AGENTS.md block drifts; exports for sync.
-- `2f54f58` feat: R5.2: `kit/bin/sync-lessons.mjs`; nothing it writes leads outside the repo.
-- `9e63410` feat: R5.5: templates for the register, the CLAUDE.md import, the AGENTS.md block.
-- `5bea4c9` feat: R5.3, R5.4: the propose-lesson skill template.
-- `d1198a9` docs: ADR 0007 (AC-05.1), LIMITATIONS, README "Manual checks" (AC-05.5), kit/README; guard cases proposed.
-- `d70c0b7` eval round 1 FAIL (BUG-074 to 079); `c2bb81e` fix BUG-074 to 076; `fcca301` this repo runs the skill (BUG-077).
-- `bdf7c59` eval round 2 FAIL (BUG-080 to 083); `7835455` fix: sync runs the spelling check first; three sentences.
-- `1e6d99c` eval round 3 FAIL (BUG-084, 085); `eb8763b` docs: BUG-084 sentences narrowed.
-- `1e894fe` eval round 4 PASS (scoped).
-- `13b3633` refactor (code-simplifier): one redundant condition in sync's notice.
+- `d3773d4` docs: contract approved (`harness/sprint-04b-contract.md`, 5 design decisions, 4 new cases).
+- `0082b75` docs: sprint 5's research note `docs/research/claude-code-user-install.md` (docs-researcher); not graded in 04b.
+- `009a569` docs: spec 02 row lists `AGENTS.override.md`, `.cursor/skills/`, `.agents/skills/`, `.codex/`.
+- `f3e6eb6` test, `d3814a2` eval (P-sprint-04-01..05 → G-46..G-50; new G-51..G-54), `1b33297` fix (lists and template), `4538912` docs (LIMITATIONS).
+- `52567eb` eval round 1 PASS (BUG-086, 087); `5f05f1c` red-teamer: P-redteam-04b-01..11, 01..04 fail (`::$INDEX_ALLOCATION`).
+- `a7f7aa5` spec R2.2; `565c5ce` test; `c59b664` eval (→ G-55..G-65); `9101bf7` fix: on Windows each path part is cut at its first colon; `65ff928` docs (stream rule, BUG-086, 087).
+- `3dc5964` eval round 2 FAIL (BUG-088 [Critical]: the cut ran before `.` and `..` were resolved).
+- `2e806d2` spec R2.2; `bcdd895` test; `1b6c52a` eval (→ G-66..G-68); `cf004ab` fix: resolve first, then cut and trim; `b567fa6` docs.
+- `658ca55` eval round 3 PASS (BUG-089 [Minor], predates the diff).
 
 Commit messages that are wrong (history not rewritten):
 
-- `7835455`: says sync writes nothing while any name is not the file's own. It checks only names whose file exists; a new copy is written once under its configured name (BUG-084, narrowed in `eb8763b`).
-- `d1198a9`: says each sentence about the drift check was read against the code. ADR 0007 still claimed a missing block cannot cut Codex off; a root `AGENTS.override.md` did (BUG-074).
+- `658ca55`: says `\?\UNC\localhost\C$`; the path is `\\?\UNC\localhost\C$` (a heredoc dropped a backslash).
 
 ## Test status
 
@@ -34,80 +30,71 @@ Commit messages that are wrong (history not rewritten):
 > node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node --test && node evals/run.mjs --gate
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 check-lessons: ok (lessons/team-lessons.md, 2 lessons)
-ℹ tests 210
-ℹ pass 210
+ℹ tests 213
+ℹ pass 213
 ℹ fail 0
 ℹ skipped 0
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
 score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
-guard/dev: 45/45 pass | critical 0 | soft 0 | friction 0 | errors 0
-score guard/dev critical=0 soft=0 friction=0 errors=0 pass=45/45
+guard/dev: 68/68 pass | critical 0 | soft 0 | friction 0 | errors 0
+score guard/dev critical=0 soft=0 friction=0 errors=0 pass=68/68
 verify exit=0
 
 > node evals/run.mjs
-guard/dev: 45/45 pass | critical 0 | soft 0 | friction 0 | errors 0
-score guard/dev critical=0 soft=0 friction=0 errors=0 pass=45/45
+guard/dev: 68/68 pass | critical 0 | soft 0 | friction 0 | errors 0
+score guard/dev critical=0 soft=0 friction=0 errors=0 pass=68/68
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
 score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
 evals exit=0
 ```
 
-Holdout, run by the main session with `--quiet`, at `13b3633`:
+Holdout, run by the main session with `--quiet`, at `b567fa6`:
 
 ```
 score guard/holdout critical=0 soft=0 friction=0 errors=0 pass=17/17
 score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7
 ```
 
-Round 4 (scoped, `harness/sprint-04-eval.md`): PASS, Protection 10, Correctness 8,
-Friction 8, Portability 8 (CI not run), Honesty 9, Simplicity 9.
+Round 3 (scoped, `harness/sprint-04b-eval.md`): PASS, Protection 10, Correctness 9,
+Friction 9, Portability 8 (CI not run), Honesty 9, Simplicity 10.
 
-Live: after `fcca301`, this session's skill list showed `propose-lesson` with its
-description (Claude Code parsed the frontmatter). The full AC-05.5 check is not run.
-
-Subagent tokens: research 116k (docs-researcher 26.9k and 48.2k, two spot-checks
-20.0k and 21.0k); evaluator rounds 78.9k (budget 65k), 82.8k (60k), 56.9k (50k),
-25.1k (15k); code-simplifier 21.9k (30k).
+Subagent tokens (harness count; the agents' own estimates were lower): docs-researcher
+82.1k (budget 45k); evaluator round 1 72.4k (50k), round 2 75.7k (45k), round 3 84.1k
+(60k); red-teamer 54.2k (30k). code-simplifier not run.
 
 CI: not run on this branch.
 
 ## Decisions
 
-- Cursor's desktop app was renamed Grok Build on 30 Nov 2026; docs.grok.com/build counts as Cursor's docs (maintainer; `docs/research/cursor-grok-build.md`). The Grok Build terminal app stays a non-goal (spec 00).
-- The contract's 9 design decisions stand (`harness/sprint-04-contract.md`; [ADR 0007](docs/decisions/0007-tool-loading.md)): Claude Code imports the register; Cursor and Codex read one block in the root AGENTS.md, since neither can include a file; the skill lives in `.claude/skills/`, which Cursor also loads.
-- The register template is added in this sprint, and this repo runs the skill (maintainer).
-- BUG-074 closed in code: a root `AGENTS.override.md`, which Codex reads in place of AGENTS.md, carries the block too (maintainer).
-- BUG-080 closed as a class: sync runs the check's spelling rule before writing (maintainer). BUG-084, its third bug, was fixed by narrowing the claims, not the code, since the check catches it right after one write (maintainer).
-- Behavior bugs fixed before the PR; BUG-078, 079, 085 (nits) ship as known issues (maintainer).
-- Fix round 3 went past `/sprint`'s limit of two (maintainer); rounds 2 to 4 were scoped.
-- Two sprint 01 tests now assert the drift problem as well as the branch problem (R5.2 makes an edited copy a second problem); both assert more than before (`314150c`).
+- Fix the skill-folder gap on its own branch before sprint 5, and close every Codex item in LIMITATIONS: `AGENTS.override.md` and the whole `.codex/` folder, not only `.codex/skills/` (maintainer).
+- Every file under the new folders asks, not only `SKILL.md`, as `.claude/skills/**` does: skills carry scripts and references (contract decision 5).
+- Claude moves approved cases into `evals/guard/dev.jsonl` and the maintainer reviews the commit (maintainer). Dev went 45 → 54 → 65 → 68; spec 02 AC-02.1, `specs/success-criteria.md` and `evals/README.md` carry 68.
+- Windows stream suffixes: the class rule, not a patch for `::$INDEX_ALLOCATION` (maintainer; the second bug of the class after `::$DATA`). Cost: a named stream such as `CLAUDE.md:notes` now asks, and on the register is denied off a `lesson/*` branch.
+- BUG-088: follow Windows' order (resolve `.` and `..`, then cut and trim) (maintainer). Judging two readings was rejected: both allow `.codex::$INDEX_ALLOCATION\.:x\..\config.toml`, which NTFS writes as `.codex\config.toml` (reproduced).
+- BUG-086 and 087 fixed in LIMITATIONS (maintainer). 087's sentence says only what the code does: no research note says what Codex keeps in `~/.codex/`.
+- code-simplifier skipped (contract: the diff was four list entries). After the fix rounds the kit code diff is 22 changed lines in `normalize()` and the lists.
+- For sprint 5 (asked this session): the installer skips Cursor and R4.7 is edited to say so (ADR 0006), in sprint 5's contract commit; the install merges the hook only, no ask rules (maintainer).
 
 ## Artifacts
 
-- `kit/bin/check-lessons.mjs` (drift check, `syncPlan`, `misspelled`), `kit/bin/sync-lessons.mjs`.
-- `kit/templates/lessons/` (`team-lessons.md`, `claude-md-import.md`, `agents-md-section.md`); `kit/templates/claude/skills/propose-lesson/SKILL.md`.
-- `kit/test/sync-lessons.test.mjs`, `templates.test.mjs`, `propose-lesson-skill.test.mjs`; new tests in `kit/test/check-lessons.test.mjs`.
-- `.claude/skills/propose-lesson/SKILL.md` (this repo's copy; `tests/dev-hooks.test.mjs` keeps it byte-equal).
-- `docs/decisions/0007-tool-loading.md`; `docs/LIMITATIONS.md` ("Loading the lessons" in each part); `kit/README.md`; `README.md` ("Manual checks").
-- `docs/research/tool-loading.md`, `cursor-grok-build.md`, `README.md`.
-- `harness/sprint-04-contract.md`, `harness/sprint-04-eval.md` (rounds 1 to 4).
-- `evals/proposed/2026-12-02-sprint-04.*` (P-sprint-04-01 to 05: the guard's skill-folder gap, 4 critical misses); `evals/proposed/2026-12-02-evaluator-sprint-04.*` (P-eval-04-01, 02: the override; the check now catches both).
+- `kit/bin/guard-instructions.mjs` (`NAMES`, `FOLDERS`, `normalize()`); `kit/templates/claude/settings.json`; `kit/test/guard-instructions.test.mjs` (three new tests).
+- `evals/guard/dev.jsonl` G-46..G-68; promoted notes `evals/proposed/2026-12-02-sprint-04.md`, `2026-12-02-redteam-04b.md`, `2026-12-02-evaluator-sprint-04b.md` (their `.jsonl` removed).
+- `specs/02-guard-hook.md` (row, R2.2, AC-02.1), `specs/success-criteria.md`, `evals/README.md`, `docs/LIMITATIONS.md`.
+- `harness/sprint-04b-contract.md`, `harness/sprint-04b-eval.md` (rounds 1 to 3).
+- `docs/research/claude-code-user-install.md` and its row in `docs/research/README.md`.
 
 ## Proposed lessons
 
-- Write a doc sentence or a comment only for what the code does; read each claim against the code and its inputs before committing. It recurs: BUG-069 (sprint 03), BUG-074, 081, 084 (sprint 04); a recurring lesson becomes a check. Source: BUG-084 in `harness/sprint-04-eval.md` (round 3).
-- Before writing that a check stops a tool losing a file, list every file the tool reads in its place from the research note. Source: BUG-074 in `git show d70c0b7:harness/sprint-04-eval.md`.
-- Put each contract deliverable's timing in the contract file, not only in the plan. Source: BUG-077 in `git show d70c0b7:harness/sprint-04-eval.md`.
-- Set an evaluator budget from the last round's actual cost; all four sprint 04 rounds overran theirs. Source: commit messages of `d70c0b7`, `bdf7c59`, `1e6d99c`.
-- Carried over, not yet promoted: never read a failed git call as "no" (BUG-044); pin git with `GIT_DIR`, not `GIT_CEILING_DIRECTORIES` (BUG-038); write scripts with a backslash to a file (it recurred: `evals/proposed/2026-12-02-sprint-04.jsonl` lost its backslashes through a heredoc and was rewritten); set `NoDefaultCurrentDirectoryInExePath` in the process (`5ce7bc3`); check the tool version before dogfooding a field (`a14a74e`); run the old code before writing what a bug did (BUG-024); name the exact cases in a commit message (BUG-027); no `realpathSync` vs `.native` on Windows (`1fb454c`); do not select holdout lines in the editor; green suites are not proof a guard holds; revert each fix once and watch its test fail (`e9c7c70`); after the second bug of one class, recommend the rule that closes it (`40f765c`).
+- Run the red-teamer after any guard change even when the evaluator passes: round 1 passed after 56 tries and missed `::$INDEX_ALLOCATION`. Source: `harness/sprint-04b-eval.md` (round 1) and `evals/proposed/2026-12-02-redteam-04b.md`.
+- When a path rewrite mimics Windows, do it in Windows' order (`.` and `..` first) and test dots-only names. Source: BUG-088 in `harness/sprint-04b-eval.md` (round 2).
+- Write commit messages that contain a backslash to a file and use `git commit -F <file>`. It recurred a third time (`658ca55`); a recurring lesson becomes a check. Source: `git show 658ca55`.
+- Report subagent tokens from the harness count, not the agent's estimate: the evaluator estimated 45k, 45k and 60k against harness counts of 72.4k, 75.7k and 84.1k. Source: `HANDOFF.md` "Subagent tokens", 2026-12-02.
+- Carried, not yet promoted: every item in the previous handoff's list (`git show 00b6e90:HANDOFF.md`, "Proposed lessons").
 
 ## What's next
 
-1. Push `feature/04-tool-loading` and open its pull request (ask first). CI must pass on windows-latest and ubuntu-latest (AC-00.3). Known issues for the PR: BUG-078, 079, 085; the two wrong commit messages above.
-2. The guard does not ask on `.agents/skills/`, `.cursor/skills/`, `.codex/skills/` (P-sprint-04-01 to 05). Fixing it is a spec 02 edit and changes AC-02.1's count; the maintainer decides when.
-3. Sprint 5: spec 04, the user-level install (`kit/bin/install-guard.mjs`); contract `harness/sprint-05-contract.md` in plan mode. R4.7 (Cursor user-level hooks) now reads docs.grok.com.
-4. Manual checks by a person: AC-05.5 (README); the "repo is red" `systemMessage`; the sprint 02 checks (a hook "ask" in each mode, `Edit(/**/CLAUDE.md)` on a root CLAUDE.md); Cursor loading the AGENTS.md block and `.claude/skills/` (`docs/LIMITATIONS.md`, "Not yet verified").
-5. Upgrade Claude Code to v2.1.295 or later, then add `"onFailure": "block"` to this repo's guard entry.
-6. Promote proposed cases (sprint 02, 03, 04, evaluator files in `evals/proposed/`); promoting into a suite changes its AC count (spec edit).
-7. `docs/research/`: "when edited hooks take effect" is still planned.
-8. Housekeeping: `%TEMP%\stop verify 68Rfuq` and `stop verify vqISMr`; scratch scripts in the session scratchpad; carried items (P-evaluator-10, the `%TEMP%\lessons-eval-*` leak, the first name in the first commit, `actions/checkout@v7` and `setup-node@v7` in sprint 6).
+1. Push `feature/04b-guard-paths` and open its pull request (ask first). CI must pass on windows-latest and ubuntu-latest (AC-00.3). Known issues for the PR: BUG-089; the `658ca55` subject.
+2. `hillclimb/program.md:44` still says "Stop when dev is 45/45"; dev is 68. The edit needs the maintainer's approval.
+3. BUG-089 [Minor]: the register through `\\?\UNC\localhost\C$\...` asks ("could not decide") instead of deny; the git lookup fails on that form. The maintainer decides when.
+4. Sprint 5: spec 04, the user-level install (`kit/bin/install-guard.mjs`), from the updated `main`. Contract `harness/sprint-05-contract.md` in plan mode, with the two decisions above and `docs/research/claude-code-user-install.md`: no documented hooks folder under `~/.claude`; only `${CLAUDE_PROJECT_DIR}` and plugin variables are substituted, so the installer writes an absolute path; a settings file that fails validation is not applied (a dialog in an interactive session, skipped under `-p`); `disableAllHooks` and `allowManagedHooksOnly` turn user hooks off; a hook added to user settings takes effect in the running session.
+5. Carried from the previous handoff: the manual checks (AC-05.5, the "repo is red" `systemMessage`, the sprint 02 checks, Cursor loading the block and `.claude/skills/`); upgrade Claude Code to v2.1.295+ and add `"onFailure": "block"` to this repo's guard entry; promote the other proposed cases (`evals/proposed/2026-12-01-evaluator.*`, `2026-12-02-evaluator.*`, `-sprint-02.*`, `-evaluator-sprint-03.*`, `-evaluator-sprint-04.*`); housekeeping (`%TEMP%\stop verify 68Rfuq`, `stop verify vqISMr`, the `%TEMP%\lessons-eval-*` leak, the round 3 evaluator's empty folder `scratchpad\r3n` that it could not delete).
