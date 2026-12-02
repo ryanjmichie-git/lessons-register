@@ -337,3 +337,12 @@ test("R3.5: a timeout kills verify and everything it started, and blocks", () =>
     }
   }
 });
+
+// R3.6, decision 11: the template.
+
+test("R3.6: the template registers the gate at Stop in exec form, timeout above verify's, no matcher, no onFailure", () => {
+  const template = JSON.parse(readFileSync(join(here, "..", "templates", "claude", "settings.json"), "utf8"));
+  assert.deepEqual(template.hooks.Stop, [
+    { hooks: [{ type: "command", command: "node", args: ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-verify.mjs"], timeout: 600 }] },
+  ]);
+});
