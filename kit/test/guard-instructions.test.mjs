@@ -108,6 +108,37 @@ test("R2.1: files added to the table on 2026-12-02 ask, and near misses do not",
   }
 });
 
+test("R2.1: Codex and Cursor skill folders, .codex/ and AGENTS.override.md ask (sprint 04b), and near misses do not", () => {
+  for (const file of [
+    `${APP}/.agents/skills/deploy/SKILL.md`,
+    `${APP}/.agents/skills/deploy/scripts/run.sh`,
+    `${APP}/.cursor/skills/review/references/a.md`,
+    `${APP}/.codex/skills/tidy/SKILL.md`,
+    `${APP}/.codex/hooks.json`,
+    `${APP}/.codex/config.toml`,
+    `${APP}/AGENTS.override.md`,
+    `${APP}/pkg/AGENTS.override.md`,
+  ]) {
+    assert.equal(decision(linux(file)), "ask", file);
+  }
+  for (const file of ["/home/dev/.agents/skills/notes/SKILL.md", "/home/dev/.cursor/skills/x/SKILL.md", "/home/dev/.codex/config.toml", "/home/dev/.codex/AGENTS.override.md"]) {
+    assert.equal(decision(noGit(linux(file), "/home/dev")), "ask", file);
+  }
+  for (const file of [String.raw`${WIN}\.Codex\Config.toml`, String.raw`${WIN}\.AGENTS\Skills\x\SKILL.md`, String.raw`${WIN}/.cursor\SKILLS\y.md`, String.raw`${WIN}\agents.OVERRIDE.md`]) {
+    assert.equal(decision(win(file)), "ask", file);
+  }
+  for (const file of [
+    `${APP}/docs/agents/skills.md`,
+    `${APP}/src/codex/config.toml`,
+    `${APP}/AGENTS.override.md.bak`,
+    `${APP}/.codex-notes.md`,
+    `${APP}/.agents/notes.md`,
+    `${APP}/.cursor/skills`,
+  ]) {
+    assert.equal(decision(linux(file)), "allow", file);
+  }
+});
+
 test("R2.1: git's own files ask (row added after sprint 02 round 3), and near misses do not", () => {
   for (const file of [`${APP}/.git/config`, `${APP}/.git/HEAD`, `${APP}/.git/hooks/pre-commit`, `${APP}/lessons/.git`]) {
     assert.equal(decision(linux(file)), "ask", file);
