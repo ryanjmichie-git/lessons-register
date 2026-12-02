@@ -78,7 +78,8 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   letters; those are not tested.
 - **Links.** The guard judges both the path it is given and the real path (symbolic
   links, junctions and 8.3 short names resolved), and keeps the stricter answer. A
-  hard link to CLAUDE.md under another name is not seen. On Windows, a path part with a
+  hard link to CLAUDE.md under another name is not seen. On Windows, once `.` and `..`
+  are resolved (first, as Windows does, so `.:x\..` cancels out), a path part with a
   stream or type after a colon is judged as the name before it: `.codex::$INDEX_ALLOCATION`
   opens the `.codex` folder, and a named stream such as `CLAUDE.md:notes` asks (and on
   the register, is denied off a `lesson/*` branch) although it is not the file's content.
