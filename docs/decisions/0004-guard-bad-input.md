@@ -1,0 +1,49 @@
+# 0004 — The guard asks on input it cannot read, and blocks when it fails
+
+Date: 2026-12-02. Status: accepted.
+
+## Context
+
+Spec 02 R2.4: decide between fail-open and fail-closed for bad or missing hook input,
+considering the hook's `onFailure` setting. The Claude Code docs say that by default a
+hook that crashes, times out, cannot start, exits with a code other than 0 or 2, or
+prints JSON that cannot be parsed lets the tool call go ahead. `"onFailure": "block"`
+(Claude Code v2.1.295 or later) makes each of those block instead
+(`docs/research/claude-code-hooks.md` §3, §4). Claude Code always sends well-formed
+input, so bad input means something is broken.
+
+## Decision
+
+- Input the guard can read but cannot use gets "ask", with a reason that says the
+  guard could not read the tool call. That covers input that is not JSON, not an
+  object, with no `tool_name`, an edit tool with no file path, or no absolute `cwd`.
+- A `.lessons-register.json` it cannot read or parse, or any other error while
+  deciding, also gets "ask", with the error in the reason.
+- When git fails but a `.git` folder sits above the file, the folder is a repo whose
+  branch is unknown. The register, its copies and the config are denied, with git's
+  error in the reason. A git failure is never read as "not a repo".
+- The settings template sets `"onFailure": "block"`, so a crash, a timeout or a `node`
+  that cannot start blocks the edit with Claude Code's own error.
+
+## Why
+
+The guard exists for the one edit nobody noticed. Failing open would let that edit
+through without a word, which is the failure the kit is for. Failing hard (deny, or
+exit 2) on every bad input would lock the session until someone removes the hook.
+"Ask" keeps a person in charge of the edit and says what went wrong. What we gave up:
+while the config is broken, every edit in that repo asks; and on Claude Code older than
+v2.1.295 a crash still lets edits through.
+
+## Alternatives considered
+
+- Fail open, as this repo's dev hook does: silent, and wrong for a guard adopters rely on.
+- Deny, or exit 2, on bad input: no way past it except editing the settings.
+- Treat a git error as "not a repo": then the register would get "ask" where it must
+  get "deny".
+
+## How we know
+
+`kit/test/guard-instructions.test.mjs`: "input the guard cannot read asks", "a config
+the guard cannot parse asks for every edit", "an edit tool with no path asks", "a repo
+git cannot read still denies the register", and the template test that checks
+`onFailure`.
