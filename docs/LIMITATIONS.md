@@ -185,6 +185,13 @@ Stop gate:
   understand, such as an npm script.
 - **The log grows.** `.claude/logs/stop-verify.log` gains one line per stop and is
   never trimmed.
+- **The gate's own files can switch it off for a stop.** If `.claude/logs`, the state
+  file or the log is a folder, a link or a hard link, the gate runs nothing and tells
+  the person. If the state file cannot be written after a red verify (locked by
+  another process, or swapped while verify ran), the turn ends with a "repo is red"
+  message instead of a block. A link that appears while verify runs is not checked
+  again. As with the state file itself, this takes the shell, which the guard does
+  not see.
 
 ## What "ask" does in each permission mode
 

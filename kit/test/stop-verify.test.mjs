@@ -2,7 +2,7 @@
 // real CLI against its own temp folder, under a folder name with a space (R0.3).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -553,4 +553,57 @@ test("BUG-063: a repo added inside the repo with git add (no .gitmodules) also m
   stop(dir);
   stop(dir);
   assert.equal(runs(dir), 2);
+});
+
+// After round 5: the gate's own files never crash it (BUG-064, 066, 067, 068).
+
+const SWAP_STATE = 'fs.rmSync(".claude/logs/stop-verify.json", { force: true }); fs.mkdirSync(".claude/logs/stop-verify.json");';
+
+test("BUG-067: state swapped for a folder while verify runs: a red verify ends the turn with a message", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, `${SWAP_STATE}\n${FAIL}`);
+  const out = stop(dir);
+  assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"], "no block without a saved count, so no loop");
+  assert.match(out.systemMessage, /red/);
+});
+
+test("BUG-067: state swapped for a folder while verify runs: a green verify still passes", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, `${SWAP_STATE}\n${PASS}`);
+  assert.equal(stop(dir), null);
+});
+
+test("BUG-067: a log that cannot be written while verify runs does not hide a block", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, `fs.rmSync(".claude/logs/stop-verify.log", { force: true }); fs.mkdirSync(".claude/logs/stop-verify.log");\n${FAIL}`);
+  assert.equal(stop(dir).decision, "block");
+});
+
+test("BUG-068: a log or state file that is a link is refused, and nothing outside the repo is written", (t) => {
+  for (const name of ["stop-verify.log", "stop-verify.json"]) {
+    for (const kind of ["hard link", "symbolic link"]) {
+      const { dir } = repo();
+      config(dir, { verify: "node check.cjs" });
+      check(dir, FAIL);
+      const outside = join(work, `outside ${n} ${name}`);
+      writeFileSync(outside, "outside\n");
+      mkdirSync(join(dir, ".claude", "logs"), { recursive: true });
+      try {
+        (kind === "hard link" ? linkSync : symlinkSync)(outside, join(dir, ".claude", "logs", name));
+      } catch (error) {
+        if (error.code === "EPERM") {
+          t.diagnostic(`${kind} not allowed here; skipped`);
+          continue;
+        }
+        throw error;
+      }
+      const out = stop(dir);
+      assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"], `${name}, ${kind}`);
+      assert.match(out.systemMessage, /did not run/);
+      assert.equal(readFileSync(outside, "utf8"), "outside\n", `${name}, ${kind}: the outside file is untouched`);
+    }
+  }
 });

@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -191,16 +191,34 @@ async function gate(start, active) {
     mkdirSync(logDir, { recursive: true });
     // The folder ignores itself, so the gate's files stay out of git status.
     if (!existsSync(path.join(logDir, ".gitignore"))) writeFileSync(path.join(logDir, ".gitignore"), "*\n");
-    // Both files must take a write before verify runs; a crash later would lose a red
-    // verdict. On Windows a folder opens for appending, so check the type too.
+    // Both must be plain files the gate can write: not a folder (which opens for
+    // appending on Windows), and not a link of any kind, which would send the writes
+    // outside the repo.
     for (const file of [stateFile, logFile]) {
-      if (existsSync(file) && !statSync(file).isFile()) throw new Error(`${path.basename(file)} is not a file`);
+      const kind = lstatSync(file, { throwIfNoEntry: false });
+      if (kind && (!kind.isFile() || kind.nlink > 1)) throw new Error(`${path.basename(file)} is not a plain file`);
       appendFileSync(file, "");
     }
   } catch (error) {
     return { systemMessage: `Stop gate: cannot keep its state in ${logDir} (${error.code ?? error.message}). Verify did not run.` };
   }
-  const log = (what) => appendFileSync(logFile, `${new Date().toISOString()} ${what} (stop_hook_active=${active})\n`);
+  // The gate's own files never crash it, even if they change while verify runs: the
+  // log is best effort, and a block needs its count saved, or the gate could loop.
+  const log = (what) => {
+    try {
+      appendFileSync(logFile, `${new Date().toISOString()} ${what} (stop_hook_active=${active})\n`);
+    } catch {
+      // Best effort.
+    }
+  };
+  const save = (state) => {
+    try {
+      writeFileSync(stateFile, JSON.stringify(state));
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const config = readConfig(root);
   if (config.error) {
@@ -224,7 +242,7 @@ async function gate(start, active) {
   const r = await run(command, root, seconds);
   const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
   if (r.code === 0 && !r.timedOut) {
-    writeFileSync(stateFile, JSON.stringify({ passKey: key }));
+    save({ passKey: key });
     log(`pass in ${took}`);
     return null;
   }
@@ -233,12 +251,15 @@ async function gate(start, active) {
   const identical = state.failHash === failHash ? state.identical + 1 : 1;
   const blocks = active ? state.blocks ?? 0 : 0;
   if (identical >= MAX_IDENTICAL || blocks >= MAX_BLOCKS_PER_TURN) {
-    writeFileSync(stateFile, JSON.stringify({ failHash, identical, blocks: 0 }));
+    save({ failHash, identical, blocks: 0 });
     log(`${failed} in ${took}: let go (${identical} identical, ${blocks} blocks this turn)`);
     const why = identical >= MAX_IDENTICAL ? `failed ${identical} times in a row with the same output` : `still fails after ${blocks} tries this turn`;
     return { systemMessage: `Stop gate: \`${command}\` ${why}. The repo is red; fix it next turn.` };
   }
-  writeFileSync(stateFile, JSON.stringify({ failHash, identical, blocks: blocks + 1 }));
+  if (!save({ failHash, identical, blocks: blocks + 1 })) {
+    log(`${failed} in ${took}: let go (cannot save the count)`);
+    return { systemMessage: `Stop gate: \`${command}\` ${failed}, and the gate cannot save its count in ${stateFile}. The repo is red; fix it next turn.` };
+  }
   log(`${failed} in ${took}: block (${identical} identical, block ${blocks + 1} this turn)`);
   return {
     decision: "block",

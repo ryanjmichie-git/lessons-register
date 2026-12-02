@@ -35,6 +35,8 @@ turn would end with no verdict (`docs/research/claude-code-stop-hook.md` §5).
 | The same failure 3 times in a row (numbers such as timings ignored) | The turn ends with a message to you that the repo is red. |
 | 8 blocks in one turn, whatever the output | The same. |
 | `.lessons-register.json` cannot be used, or there is no verify command | Nothing runs; the turn ends with a message to you. |
+| The gate cannot keep its state: `.claude/logs` or a file in it is not a plain folder or file (a link, for example) | The same. |
+| The state file cannot be written after verify fails | The turn ends with a message that the repo is red, not a block: a block needs its count saved, or the gate could loop. |
 
 Claude Code also ends a turn after 8 blocks in a row with no tool call in between;
 any tool call resets that count, which is why the gate keeps its own
