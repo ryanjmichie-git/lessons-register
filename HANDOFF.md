@@ -6,7 +6,8 @@ the skill folders Cursor and Codex load, `.codex/` and `AGENTS.override.md`; the
 team found a Windows stream bypass, fixed in two rounds. Contract, build, three
 evaluator rounds (PASS, FAIL, PASS), one red-teamer run. Claude Code 2.1.292 on
 Windows 11, Node 24.14.1, git 2.53.0.windows.1. Branch `feature/04b-guard-paths`, 21
-commits on `main` (`b5152c8`), plus the handoff commit. Not pushed; no pull request yet.
+commits on `main` (`b5152c8`), plus the handoff commits. Pushed; pull request #5 is open,
+CI green on both legs; not merged.
 
 ## Built
 
@@ -62,7 +63,10 @@ Subagent tokens (harness count; the agents' own estimates were lower): docs-rese
 82.1k (budget 45k); evaluator round 1 72.4k (50k), round 2 75.7k (45k), round 3 84.1k
 (60k); red-teamer 54.2k (30k). code-simplifier not run.
 
-CI: not run on this branch.
+CI on pull request #5 (run 46984117817, at `dc0257e`): both legs pass, guard/dev 68/68
+and lessons/dev 17/17 on each. windows-latest 213 tests, 213 pass, 0 skipped;
+ubuntu-latest 213 tests, 202 pass, 0 fail, 11 skipped (nine "Windows only", two need a
+disk that ignores case; none from this branch).
 
 ## Decisions
 
@@ -93,7 +97,7 @@ CI: not run on this branch.
 
 ## What's next
 
-1. Push `feature/04b-guard-paths` and open its pull request (ask first). CI must pass on windows-latest and ubuntu-latest (AC-00.3). Known issues for the PR: BUG-089; the `658ca55` subject.
+1. The maintainer reviews and merges pull request #5 (https://github.com/ryanjmichie-git/lessons-register/pull/5); the promotion commits to review are `d3814a2`, `c59b664`, `1b6c52a`. Known issues in its body: BUG-089; the `658ca55` subject.
 2. Done on this branch: `hillclimb/program.md:44` now says "Stop when dev passes every case", with no count (maintainer).
 3. BUG-089 [Minor]: the register through `\\?\UNC\localhost\C$\...` asks ("could not decide") instead of deny; the git lookup fails on that form. Maintainer: fix it after sprint 5, on its own branch; sprint 5's docs commit adds it to `docs/LIMITATIONS.md`.
 4. Sprint 5: spec 04, the user-level install (`kit/bin/install-guard.mjs`), from the updated `main`. Contract `harness/sprint-05-contract.md` in plan mode, with the two decisions above and `docs/research/claude-code-user-install.md`: no documented hooks folder under `~/.claude`; only `${CLAUDE_PROJECT_DIR}` and plugin variables are substituted, so the installer writes an absolute path; a settings file that fails validation is not applied (a dialog in an interactive session, skipped under `-p`); `disableAllHooks` and `allowManagedHooksOnly` turn user hooks off; a hook added to user settings takes effect in the running session.
