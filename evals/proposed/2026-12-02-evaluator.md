@@ -23,3 +23,14 @@ because P-evaluator-10 is reserved by the sprint 01 handoff. Results are `decide
   with backslashes (`docs/research/claude-code-hooks.md` line 30). The evaluator saw
   Claude Code's Write tool accept `/c/Users/...` and write to `C:\Users\...`, but did
   not see what a hook receives for that spelling. Confirm before promoting.
+
+## Round 2 (sprint 02 evaluator, at `1f59336`)
+
+| ID | Probes | Result at 1f59336 |
+| --- | --- | --- |
+| P-evaluator-16 | Writing `.git/HEAD` in the repo (step 2 of BUG-036). | fails (allow) |
+
+- **16 is an open question, like 11 to 13.** It tests only the defence-in-depth row
+  "any path with a `.git` segment asks". The bypass itself (BUG-036) is in the CLI's
+  per-root branch lookup, which `decide` cannot see, so its fix needs a kit test, not
+  a guard case.
