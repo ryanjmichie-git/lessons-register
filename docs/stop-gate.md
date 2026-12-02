@@ -30,7 +30,7 @@ turn would end with no verdict (`docs/research/claude-code-stop-hook.md` §5).
 | Situation | Result |
 | --- | --- |
 | Verify passes | The turn ends. |
-| Nothing changed since the last pass (same commit, same files, untracked ones included) | Verify is skipped; the turn ends. While a submodule has local edits, verify runs at every stop. |
+| Nothing changed since the last pass (same commit, same files, untracked ones included) | Verify is skipped; the turn ends. In a repo with submodules, verify runs at every stop. |
 | Verify fails, or does not finish in time | Claude keeps working. It is told the command, not to weaken the check, and the last 4,000 characters of output. |
 | The same failure 3 times in a row (numbers such as timings ignored) | The turn ends with a message to you that the repo is red. |
 | 8 blocks in one turn, whatever the output | The same. |

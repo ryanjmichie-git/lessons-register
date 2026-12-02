@@ -412,7 +412,7 @@ test("BUG-049: while a submodule has local edits, verify runs at every stop", ()
   rmSync(join(dir, "sub", "new.txt"));
   stop(dir);
   stop(dir);
-  assert.equal(runs(dir), 4, "with the submodule clean again, the skip works");
+  assert.equal(runs(dir), 5, "BUG-063: with a submodule, verify runs at every stop, even when nothing changed");
 });
 
 test("BUG-055: on a detached HEAD the skip works as on a branch", () => {
@@ -478,6 +478,41 @@ test("BUG-060: an untracked file whose line ends change runs verify, even under 
   write(dir, "gen.txt", "a\r\nb\r\n");
   stop(dir);
   assert.equal(runs(dir), 2);
+});
+
+test("BUG-063: a commit inside a submodule runs verify, whatever .gitmodules or git config ignores", () => {
+  const sub = repo();
+  const { dir, g } = counted();
+  g("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.dir.replace(/\\/g, "/"), "sub");
+  g("config", "-f", ".gitmodules", "submodule.sub.ignore", "all");
+  g("commit", "-q", "-am", "submodule");
+  write(work, "ignoring gitconfig", "[diff]\n\tignoreSubmodules = all\n");
+  const userConfig = { CLAUDE_PROJECT_DIR: dir, GIT_CONFIG_GLOBAL: join(work, "ignoring gitconfig") };
+  const commitInSub = (text) => {
+    write(dir, "sub/tool.cfg", text);
+    g("-C", "sub", "add", "tool.cfg");
+    g("-C", "sub", "-c", "user.name=t", "-c", "user.email=t@t.invalid", "commit", "-q", "-m", text);
+  };
+  commitInSub("one\n");
+  stop(dir);
+  commitInSub("two\n");
+  stop(dir);
+  assert.equal(runs(dir), 2, "submodule.sub.ignore = all in .gitmodules");
+  commitInSub("three\n");
+  stop(dir, {}, userConfig);
+  commitInSub("four\n");
+  stop(dir, {}, userConfig);
+  assert.equal(runs(dir), 4, "diff.ignoreSubmodules = all in the user's git config");
+});
+
+test("BUG-064: a .claude/logs that is a file gets a message, not a crash", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, PASS);
+  write(dir, ".claude/logs", "not a folder\n");
+  const out = stop(dir);
+  assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"]);
+  assert.match(out.systemMessage, /\.claude/);
 });
 
 test("BUG-062: an existing .claude/logs/.gitignore that ignores less than everything keeps the skip", () => {

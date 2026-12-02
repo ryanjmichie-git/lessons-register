@@ -41,21 +41,21 @@ function sha256(...parts) {
 
 // HEAD, the index and the working tree, untracked files' contents included
 // (the diff's `index` line carries the hash of each changed file, binary ones too).
-// No git, no commit yet or any git error: null, so verify runs.
+// No git, no commit yet, any git error, or a submodule: null, so verify runs.
 function fingerprint(root, command, seconds) {
+  // What status and diff report about a submodule depends on .gitmodules and git
+  // config, so with one there is nothing safe to compare.
+  const index = git(root, ["ls-files", "-z", "--stage"]);
+  if (index === null || index.toString("utf8").split("\0").some((entry) => entry.startsWith("160000 "))) return null;
   // The gate's own files stay out even when .claude/logs/.gitignore does not hide them.
   const own = ["--", ".", ":(exclude).claude/logs/stop-verify.json", ":(exclude).claude/logs/stop-verify.log"];
   const parts = [
     git(root, ["rev-parse", "--verify", "-q", "HEAD"]),
-    // -c also reaches the status git runs inside each submodule, which reads the user's config.
-    git(root, ["-c", "status.showUntrackedFiles=all", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none", ...own]),
+    git(root, ["status", "--porcelain", "-z", "--untracked-files=all", ...own]),
     git(root, ["diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color", ...own]),
   ];
   const untracked = git(root, ["ls-files", "-z", "--others", "--exclude-standard", ...own]);
   if (untracked === null || parts.includes(null)) return null;
-  // A submodule with local edits (S.M. or S..U) shows the same lines however often
-  // it is edited again, so there is nothing to compare: verify runs.
-  if (parts[1].toString("utf8").split("\0").some((entry) => /^[12u] \S\S S.(M.|.U)/.test(entry))) return null;
   const names = untracked.toString("utf8").split("\0").filter(Boolean);
   const blobs = names.length === 0 ? "" : git(root, ["hash-object", "--no-filters", "--stdin-paths"], names.join("\n"));
   if (blobs === null) return null;
@@ -185,9 +185,13 @@ async function gate(start, active) {
   if (!existsSync(start)) return { systemMessage: `Stop gate: the project folder ${start} does not exist. Verify did not run.` };
   const root = repoRoot(start);
   const logDir = path.join(root, ".claude", "logs");
-  mkdirSync(logDir, { recursive: true });
-  // The folder ignores itself, so the gate's own files never change the fingerprint.
-  if (!existsSync(path.join(logDir, ".gitignore"))) writeFileSync(path.join(logDir, ".gitignore"), "*\n");
+  try {
+    mkdirSync(logDir, { recursive: true });
+    // The folder ignores itself, so the gate's files stay out of git status.
+    if (!existsSync(path.join(logDir, ".gitignore"))) writeFileSync(path.join(logDir, ".gitignore"), "*\n");
+  } catch (error) {
+    return { systemMessage: `Stop gate: cannot keep its state in ${logDir} (${error.code ?? error.message}). Verify did not run.` };
+  }
   const stateFile = path.join(logDir, "stop-verify.json");
   const log = (what) => appendFileSync(path.join(logDir, "stop-verify.log"), `${new Date().toISOString()} ${what} (stop_hook_active=${active})\n`);
 
