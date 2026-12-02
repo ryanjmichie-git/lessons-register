@@ -223,17 +223,20 @@ function realPath(file) {
 
 function decideAt(filePath, input) {
   const folder = nearestFolder(filePath) ?? input.cwd;
-  const results = gitStates(folder).map((git) => {
+  const results = gitStates(folder).flatMap((git) => {
     const ctx = { toolName: input.tool_name, filePath, toolInput: input.tool_input, cwd: input.cwd, platform: process.platform, home: homedir(), git };
+    let config;
     try {
-      return decide({ ...ctx, config: { guardPath: SELF, ...readConfig(git.isRepo ? git.root : input.cwd) } });
+      config = readConfig(git.isRepo ? git.root : input.cwd);
     } catch (error) {
       if (!error.configFile) throw error;
       // While the config cannot be read, the register at its default path stays protected.
       const fallback = decide({ ...ctx, config: { guardPath: SELF } });
-      if (fallback.decision === "deny") return fallback;
-      return ask(`The guard could not decide (${error.message}). Check the file being edited before you allow it, and fix ${error.configFile} so the guard can decide again.`);
+      if (fallback.decision === "deny") return [fallback];
+      return [ask(`The guard could not decide (${error.message}). Check the file being edited before you allow it, and fix ${error.configFile} so the guard can decide again.`)];
     }
+    // The running guard stays protected when the config names another guardPath.
+    return [decide({ ...ctx, config: { guardPath: SELF, ...config } }), decide({ ...ctx, config: { ...config, guardPath: SELF } })];
   });
   if (inGitDir(folder)) results.push(gitFile(filePath));
   return results;
@@ -276,6 +279,8 @@ function hookDecision(stdin) {
 }
 
 function main() {
+  // Windows would otherwise run a git.exe found in the folder git is started in.
+  process.env.NoDefaultCurrentDirectoryInExePath = "1";
   let stdin = "";
   try {
     stdin = readFileSync(0, "utf8");

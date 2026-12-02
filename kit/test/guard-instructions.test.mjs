@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -471,6 +471,25 @@ test("BUG-041: files inside a gitdir not named .git ask, and the register stays 
 test("decision 2: with no guardPath, the guard protects its own file", () => {
   const r = hookDecision(runGuard(hookInput(dirname(GUARD), GUARD, { tool: "Write" })));
   assert.equal(r.decision, "ask");
+});
+
+test("BUG-046: on Windows a git.exe in the repo is not run", { skip: process.platform !== "win32" && "Windows only" }, (t) => {
+  const dir = repo(t);
+  copyFileSync(process.execPath, join(dir, "git.exe"));
+  write(dir, "branch", 'console.log("lesson/x");\n');
+  write(dir, "rev-parse", `console.log(${JSON.stringify(dir)});\n`);
+  const env = Object.fromEntries(Object.entries(cleanEnv()).filter(([key]) => key.toLowerCase() !== "nodefaultcurrentdirectoryinexepath"));
+  const r = spawnSync(process.execPath, [GUARD], { input: hookInput(dir, join(dir, LESSONS)), encoding: "utf8", env });
+  assert.equal(hookDecision({ code: r.status, stdout: r.stdout, stderr: r.stderr }).decision, "deny");
+});
+
+test("BUG-047: the running guard stays protected when the config names another guardPath", (t) => {
+  const dir = repo(t);
+  write(dir, ".lessons-register.json", JSON.stringify({ guardPath: "other/guard.mjs" }));
+  const script = join(dir, "tools", "guard-instructions.mjs");
+  write(dir, "tools/guard-instructions.mjs", readFileSync(GUARD, "utf8"));
+  assert.equal(hookDecision(runGuard(hookInput(dir, script), { script })).decision, "ask");
+  assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, "other", "guard.mjs")), { script })).decision, "ask");
 });
 
 test("decision 7: the register is found from the file's repo, not from the session's folder", (t) => {

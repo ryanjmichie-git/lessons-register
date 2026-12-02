@@ -56,9 +56,11 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   In a repo, the lesson check still fails a register edit made off a `lesson/*` branch.
 - **The user's git config is not guarded.** A Write to `~/.gitconfig` or
   `~/.config/git/config` is allowed. It can set `core.hooksPath` (code that runs on a
-  later git command) or make git refuse to work. Claude Code itself prompts for those
-  paths except in bypassPermissions (`docs/research/claude-code-hooks.md` §8). A git
-  that refuses to work makes the guard deny the register, not allow it.
+  later git command) or make git refuse to work. They are among Claude Code's own
+  protected paths: it prompts in default and acceptEdits, lets its classifier decide
+  in auto, denies in dontAsk and allows in bypassPermissions
+  (`docs/research/claude-code-hooks.md` §8). A git that refuses to work makes the
+  guard deny the register, not allow it.
 - **Names match wherever they are.** A `.claude/skills/` folder inside
   `node_modules`, or any `CLAUDE.md`, asks too.
 - **Case.** On Windows and macOS, names match whatever their case (and on macOS,
