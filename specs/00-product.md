@@ -75,8 +75,9 @@ kit/
 
 Adopter-facing docs live at the repo root (`README.md`, `docs/`), per spec 07.
 Optional adopter config: `.lessons-register.json` at the adopter's repo root, shared
-by every kit script: `{ "lessonsPath", "copies", "verify", "baseBranch" }`. Defaults:
-`lessons/team-lessons.md`, `[]`, `npm run verify`, `main`.
+by every kit script: `{ "lessonsPath", "copies", "verify", "verifyTimeoutSeconds",
+"baseBranch", "guardPath" }`. Defaults: `lessons/team-lessons.md`, `[]`, `npm run verify`,
+`300`, `main`, and the running guard's own path.
 
 ## Requirements
 

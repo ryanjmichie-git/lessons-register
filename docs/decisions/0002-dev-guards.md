@@ -17,7 +17,10 @@ permission system for hard limits.
   and `hillclimb/program.md`; `ask` for pushes, PRs, repo settings and `claude` runs.
 - One dev hook, `scripts/dev/protect-harness.mjs`, for what a path rule cannot see:
   the lessons register may change only on a `lesson/*` branch.
-- A Stop hook, `scripts/dev/stop-gate.mjs`, runs `.claude/verify`.
+- A Stop hook, `scripts/dev/stop-gate.mjs`, runs `.claude/verify`. *Amended 2026-12-02
+  (AC-03.3, maintainer's decision):* this repo now runs the kit's Stop gate,
+  `kit/bin/stop-verify.mjs`, with its defaults (`npm run verify`, 300 s); the dev gate
+  and `.claude/verify` are removed.
 
 ## Why
 

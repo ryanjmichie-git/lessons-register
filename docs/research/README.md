@@ -8,7 +8,7 @@ Planned topics (from the specs):
 
 | File | Questions | Needed by |
 | --- | --- | --- |
-| `claude-code-hooks.md`, a second part | Stop input and blocking; when edited hooks take effect | spec 03 |
+| `claude-code-hooks.md`, a second part | When edited hooks take effect | spec 03 (AC-03.3) |
 | `tool-loading.md` | Which instruction files Claude Code, Cursor and Codex load, and how imports work | spec 05 |
 | `cloud-agents.md` | Do Claude Code on the web, Cursor background agents and Codex cloud run project hooks? | spec 06 |
 
@@ -16,6 +16,7 @@ Written:
 
 | File | Questions | Needed by |
 | --- | --- | --- |
+| `claude-code-stop-hook.md` | Stop input (`stop_hook_active`) and output (`decision`, `reason`, `systemMessage`); the cap of 8 continuations; when Stop fires; timeouts and `onFailure` on Stop; the same hook at two levels; `CLAUDE_PROJECT_DIR` and the hook's folder; Node's `shell` and `timeout` on Windows | spec 03 |
 | `claude-code-precedence.md` | Which skill, command, subagent and plugin setting wins across levels; how permission rules merge across levels and across the Bash and PowerShell tools; what "ask" does in each mode; edit-rule paths; exec-form hooks; where auto memory lives | this repo's `.claude/settings.json` (kickoff step 0), spec 02, 04 |
 | `github-actions-refs.md` | When `GITHUB_HEAD_REF` and `GITHUB_BASE_REF` are set and their form; what `actions/checkout` checks out on a pull request and on a push; what `fetch-depth: 0` fetches; current action versions | spec 01 (R1.5), spec 06 |
 | `claude-code-hooks.md` | PreToolUse input fields for Edit, Write and NotebookEdit; output shape and exit codes; `onFailure` and timeouts; what a hook "ask" does in each mode and in `claude -p`; matcher syntax; exec form on Windows; Claude Code's own protected paths; hooks in subagents; every file Claude Code loads | spec 02 |
