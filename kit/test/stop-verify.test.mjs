@@ -134,6 +134,7 @@ test("decision 2: a bad config runs nothing and tells the person", () => {
     JSON.stringify({ verify: 7 }),
     JSON.stringify({ verify: "node ok.cjs\nnode check.cjs" }), // BUG-050: cmd.exe would run the first line only
     JSON.stringify({ verify: "node check.cjs\r" }),
+    JSON.stringify({ verify: "node check.cjs\u0000" }), // BUG-059: spawn would throw
     JSON.stringify({ verifyTimeoutSeconds: 0 }),
     JSON.stringify({ verifyTimeoutSeconds: "5" }),
     JSON.stringify({ verifyTimeoutSeconds: 0.5 }), // BUG-052: below 1 s
@@ -445,4 +446,47 @@ test("BUG-054: a passing verify that leaves a process holding its output still p
       // Already gone.
     }
   }
+});
+
+// Fix round 2.
+
+test("BUG-058: an untracked file inside a submodule runs verify, whatever git config says about untracked files", () => {
+  const sub = repo();
+  const { dir, g } = counted();
+  g("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.dir.replace(/\\/g, "/"), "sub");
+  g("commit", "-q", "-m", "submodule");
+  write(work, "user gitconfig", "[status]\n\tshowUntrackedFiles = no\n");
+  const userConfig = { CLAUDE_PROJECT_DIR: dir, GIT_CONFIG_GLOBAL: join(work, "user gitconfig") };
+  write(dir, "sub/tool.cfg", "one\n");
+  stop(dir, {}, userConfig);
+  write(dir, "sub/tool.cfg", "two\n");
+  stop(dir, {}, userConfig);
+  assert.equal(runs(dir), 2, "with the setting in the user's git config");
+  g("-C", "sub", "config", "status.showUntrackedFiles", "no");
+  write(dir, "sub/tool.cfg", "three\n");
+  stop(dir);
+  write(dir, "sub/tool.cfg", "four\n");
+  stop(dir);
+  assert.equal(runs(dir), 4, "with the setting in the submodule's own config");
+});
+
+test("BUG-060: an untracked file whose line ends change runs verify, even under core.autocrlf", () => {
+  const { dir, g } = counted();
+  g("config", "core.autocrlf", "true");
+  write(dir, "gen.txt", "a\nb\n");
+  stop(dir);
+  write(dir, "gen.txt", "a\r\nb\r\n");
+  stop(dir);
+  assert.equal(runs(dir), 2);
+});
+
+test("BUG-062: an existing .claude/logs/.gitignore that ignores less than everything keeps the skip", () => {
+  const { dir, g } = counted();
+  write(dir, ".claude/logs/.gitignore", "*.log\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "logs folder");
+  stop(dir);
+  stop(dir);
+  stop(dir);
+  assert.equal(runs(dir), 1);
 });

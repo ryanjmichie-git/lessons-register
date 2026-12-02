@@ -43,18 +43,21 @@ function sha256(...parts) {
 // (the diff's `index` line carries the hash of each changed file, binary ones too).
 // No git, no commit yet or any git error: null, so verify runs.
 function fingerprint(root, command, seconds) {
+  // The gate's own files stay out even when .claude/logs/.gitignore does not hide them.
+  const own = ["--", ".", ":(exclude).claude/logs/stop-verify.json", ":(exclude).claude/logs/stop-verify.log"];
   const parts = [
     git(root, ["rev-parse", "--verify", "-q", "HEAD"]),
-    git(root, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none"]),
-    git(root, ["diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color"]),
+    // -c also reaches the status git runs inside each submodule, which reads the user's config.
+    git(root, ["-c", "status.showUntrackedFiles=all", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none", ...own]),
+    git(root, ["diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color", ...own]),
   ];
-  const untracked = git(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
+  const untracked = git(root, ["ls-files", "-z", "--others", "--exclude-standard", ...own]);
   if (untracked === null || parts.includes(null)) return null;
   // A submodule with local edits (S.M. or S..U) shows the same lines however often
   // it is edited again, so there is nothing to compare: verify runs.
   if (parts[1].toString("utf8").split("\0").some((entry) => /^[12u] \S\S S.(M.|.U)/.test(entry))) return null;
   const names = untracked.toString("utf8").split("\0").filter(Boolean);
-  const blobs = names.length === 0 ? "" : git(root, ["hash-object", "--stdin-paths"], names.join("\n"));
+  const blobs = names.length === 0 ? "" : git(root, ["hash-object", "--no-filters", "--stdin-paths"], names.join("\n"));
   if (blobs === null) return null;
   return sha256(command, String(seconds), ...parts, blobs);
 }
@@ -92,13 +95,13 @@ function readConfig(root) {
   } catch (error) {
     return { error: `cannot be parsed as JSON (${error.message})` };
   }
-  // One line only: cmd.exe would run just the first line of several.
-  // A timer cannot hold more than MAX_TIMEOUT_SECONDS.
+  // One line only: cmd.exe would run just the first line of several, and a NUL
+  // cannot be passed to a process. A timer cannot hold more than MAX_TIMEOUT_SECONDS.
   if (
     raw === null ||
     typeof raw !== "object" ||
     Array.isArray(raw) ||
-    ("verify" in raw && !(typeof raw.verify === "string" && raw.verify.trim() !== "" && !/[\r\n]/.test(raw.verify))) ||
+    ("verify" in raw && !(typeof raw.verify === "string" && raw.verify.trim() !== "" && !/[\r\n\0]/.test(raw.verify))) ||
     ("verifyTimeoutSeconds" in raw && !(typeof raw.verifyTimeoutSeconds === "number" && raw.verifyTimeoutSeconds >= 1 && raw.verifyTimeoutSeconds <= MAX_TIMEOUT_SECONDS))
   ) {
     return { error: `must be an object where "verify" is a one-line command and "verifyTimeoutSeconds" a number from 1 to ${MAX_TIMEOUT_SECONDS}` };

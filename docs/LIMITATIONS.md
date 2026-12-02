@@ -84,7 +84,9 @@ Stop gate (`kit/bin/stop-verify.mjs`):
 - **It is not a security boundary.** The guard protects `.lessons-register.json`, so
   the configured `verify` command cannot change off a `lesson/*` branch without a
   person. But the code verify runs (`package.json` scripts, the tests) is ordinary
-  code the agent can edit. CI runs verify again before merge (layer 3).
+  code the agent can edit. So are the gate's state and log in `.claude/logs/`, which
+  git ignores: a state file written to match a red tree makes the gate skip, and
+  nothing shows in `git status` or a diff. CI runs verify again before merge (layer 3).
 - **It lets a red turn end.** After the same failure 3 times in a row (numbers
   ignored), or after 8 blocks in one turn, the turn ends with a message to the person
   that the repo is red. The next turn starts without Claude being told, unless the
@@ -98,6 +100,10 @@ Stop gate (`kit/bin/stop-verify.mjs`):
   output), or a file marked with `git update-index --assume-unchanged` or
   `--skip-worktree`. While a submodule has local edits, git cannot tell one edit from
   the next, so verify runs at every stop until the submodule is clean or committed.
+  Under `core.autocrlf` or a `.gitattributes` line-end rule, git compares tracked
+  files with their line ends normalized: once a tracked file shows as changed, a
+  further edit to its line ends alone looks the same and is skipped. (Untracked files
+  are hashed as they are on disk.)
 - **It checks the project the session started in.** Verify runs in the top folder of
   `CLAUDE_PROJECT_DIR`. In a worktree Claude enters later, or after a `cd` into
   another repo, the gate still checks the first project.
