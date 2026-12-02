@@ -79,6 +79,26 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   is allowed by the hook on a `lesson/*` branch, as the register is, but the
   template's `ask` rule for that name still prompts.
 
+Stop gate (`kit/bin/stop-verify.mjs`):
+
+- **It is not a security boundary.** The guard protects `.lessons-register.json`, so
+  the configured `verify` command cannot change off a `lesson/*` branch without a
+  person. But the code verify runs (`package.json` scripts, the tests) is ordinary
+  code the agent can edit. CI runs verify again before merge (layer 3).
+- **It lets a red turn end.** After the same failure 3 times in a row (numbers
+  ignored), or after 8 blocks in one turn, the turn ends with a message to the person
+  that the repo is red. The next turn starts without Claude being told, unless the
+  person says so.
+- **A config it cannot use, or no verify command, does not block.** It runs nothing
+  and tells the person at each stop. Claude cannot fix the config off a `lesson/*`
+  branch, and a block would push it to add a weak `verify` script.
+- **The skip ignores ignored files.** Verify is skipped when HEAD, the index and the
+  working tree (untracked files' contents included) match the last pass. A change to
+  a file git ignores (`.env`, build output) does not run verify again.
+- **It checks the project the session started in.** Verify runs in the top folder of
+  `CLAUDE_PROJECT_DIR`. In a worktree Claude enters later, or after a `cd` into
+  another repo, the gate still checks the first project.
+
 ## Real constraints
 
 Lesson check:
@@ -128,6 +148,25 @@ Guard hook:
   about 50 ms outside one, git calls included (median of 20 runs on Windows 11,
   2026-12-02). A file inside a repo that sits in another repo takes one more git call.
 
+Stop gate:
+
+- **Stop does not always fire.** Not after the person interrupts a turn, and not
+  after an API error (`StopFailure` runs instead). Whether it fires under `claude -p`
+  is not documented (`docs/research/claude-code-stop-hook.md` §4).
+- **A crash or a hook timeout ends the turn.** `onFailure` has no effect on Stop, and
+  Claude Code drops the output of a hook that reaches its `timeout` (§5). Keep the
+  hook's `timeout` (600 in the template) above `verifyTimeoutSeconds` (default 300).
+- **Two Stop gates run verify twice.** A user-level Stop hook and this one both run,
+  in parallel, and two copies of the gate share one state file (§6). See
+  `docs/stop-gate.md`, "Run verify once, not twice".
+- **A timeout stops the process tree, not every process.** On Windows the gate runs
+  `taskkill /T /F` on the shell; elsewhere it kills the shell's process group. The
+  test covers a child that holds verify's output open. A process that verify detaches
+  on purpose (its own group, or a parent that has already exited) may survive; that
+  is not tested.
+- **The log grows.** `.claude/logs/stop-verify.log` gains one line per stop and is
+  never trimmed.
+
 ## What "ask" does in each permission mode
 
 The guard answers "ask" for most instruction files, and the template adds `ask` rules
@@ -159,3 +198,8 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
 - **The template's rule paths.** That `Edit(/**/CLAUDE.md)` matches a CLAUDE.md at the
   project root as well as in subfolders follows from gitignore syntax; it has not been
   seen in a live session.
+- **The Stop gate's messages.** The docs say `systemMessage` is shown to the user, but
+  the Stop section does not say so for Stop in particular
+  (`docs/research/claude-code-stop-hook.md` §2). A person checks once that the "repo
+  is red" message shows in a real session. The gate's timeout test runs on Windows
+  and Linux (CI); macOS is not tested.
