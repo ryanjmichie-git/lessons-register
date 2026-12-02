@@ -421,6 +421,21 @@ test("BUG-031: an edit that moves git's top folder does not unprotect the regist
   assert.equal(at(LESSONS), "deny");
 });
 
+test("BUG-036: a broken .git/HEAD does not let git answer for a gitdir above the repo", (t) => {
+  for (const pointsBack of [false, true]) {
+    const dir = repo(t);
+    const above = join(dirname(dir), ".git");
+    mkdirSync(join(above, "objects"), { recursive: true });
+    mkdirSync(join(above, "refs"), { recursive: true });
+    writeFileSync(join(above, "HEAD"), "ref: refs/heads/lesson/x\n");
+    if (pointsBack) writeFileSync(join(above, "config"), `[core]\n\tworktree = ${dir.replaceAll("\\", "/")}\n`);
+    writeFileSync(join(dir, ".git", "HEAD"), "broken\n");
+    for (const rel of [LESSONS, ".lessons-register.json"]) {
+      assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, rel)))).decision, "deny", `${rel}, worktree pointing back: ${pointsBack}`);
+    }
+  }
+});
+
 test("BUG-032: a config with CRLF line endings is read", (t) => {
   const dir = repo(t);
   write(dir, ".lessons-register.json", '{\r\n  "copies": ["docs/copy.md"]\r\n}\r\n');

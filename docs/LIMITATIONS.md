@@ -49,6 +49,15 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   `.codex/` and `.agents/skills/`; a `CODEOWNERS` at the repo root or in `docs/`;
   managed settings; and everything under a `CLAUDE_CONFIG_DIR` that is not named
   `.claude`.
+- **Writes under `.git/` are not judged.** An Edit or Write to `.git/HEAD`,
+  `.git/config` or `.git/hooks/` passes the guard. Pointing `.git/HEAD` at a
+  `lesson/*` name works like `git switch`, which the design allows: the register can
+  then be edited, and the pull request is the check. A file written to `.git/hooks/`
+  runs on a later git command. Claude Code itself prompts for `.git` in default and
+  acceptEdits, sends it to the classifier in auto, denies it in dontAsk and allows it
+  in bypassPermissions (`docs/research/claude-code-hooks.md` §8). Such writes cannot
+  change which folders the guard treats as repos (ADR 0004), and in a repo the lesson
+  check still fails a register edit made off a `lesson/*` branch.
 - **Names match wherever they are.** A `.claude/skills/` folder inside
   `node_modules`, or any `CLAUDE.md`, asks too.
 - **Case.** On Windows and macOS, names match whatever their case (and on macOS,

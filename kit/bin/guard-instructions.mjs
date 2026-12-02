@@ -130,8 +130,9 @@ export function decide(ctx) {
 
 // The CLI.
 
-const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(DIR|WORK_TREE)$/i.test(key)));
-const runGit = (args, cwd) => spawnSync("git", args, { cwd, encoding: "utf8", env: gitEnv, windowsHide: true });
+const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(DIR|WORK_TREE|CEILING_DIRECTORIES)$/i.test(key)));
+const runGit = (args, cwd, ceiling) =>
+  spawnSync("git", args, { cwd, encoding: "utf8", env: ceiling ? { ...gitEnv, GIT_CEILING_DIRECTORIES: ceiling } : gitEnv, windowsHide: true });
 const gitProblem = (r) => r.error?.message ?? (r.stderr.trim().split(/\r?\n/)[0] || `exit ${r.status}`);
 
 function nearestFolder(file) {
@@ -143,24 +144,27 @@ function nearestFolder(file) {
 
 const samePath = (a, b) => fold(path.resolve(a), process.platform) === fold(path.resolve(b), process.platform);
 
-// Every repo the file may be in. An edit to git's own files (core.worktree, or a .git
-// file in a subfolder) can move the top folder git reports, so each folder above the
-// file that holds a .git is a root too; the caller keeps the strictest answer. A git
-// failure is never read as "not a repo": the repo exists and its branch is unknown.
+function branchState(root, cwd, ceiling) {
+  const branch = runGit(["branch", "--show-current"], cwd, ceiling);
+  if (branch.status === 0) return { isRepo: true, root, branch: branch.stdout.trim() || null };
+  return { isRepo: true, root, branch: null, error: gitProblem(branch) };
+}
+
+// Every repo the file may be in. An edit to git's own files (core.worktree, a .git file
+// in a subfolder, a broken HEAD) can make git answer for another folder, so each folder
+// above the file that holds a .git is a root, and git is not let past it to find its
+// branch. The top folder git reports counts too, unless it is one of those. The caller
+// keeps the strictest answer. A git failure is never read as "not a repo": the repo
+// exists and its branch is unknown.
 function gitStates(folder) {
-  const top = runGit(["rev-parse", "--show-toplevel"], folder);
-  const roots = top.status === 0 ? [{ root: top.stdout.trim(), cwd: folder }] : [];
+  const states = [];
   for (let dir = folder; ; dir = path.dirname(dir)) {
-    if (existsSync(path.join(dir, ".git")) && !roots.some(({ root }) => samePath(root, dir))) roots.push({ root: dir, cwd: dir });
+    if (existsSync(path.join(dir, ".git"))) states.push(branchState(dir, dir, path.dirname(dir)));
     if (path.dirname(dir) === dir) break;
   }
-  if (roots.length === 0) return [{ isRepo: false }];
-  return roots.map(({ root, cwd }) => {
-    if (top.status !== 0) return { isRepo: true, root, branch: null, error: gitProblem(top) };
-    const branch = runGit(["branch", "--show-current"], cwd);
-    if (branch.status === 0) return { isRepo: true, root, branch: branch.stdout.trim() || null };
-    return { isRepo: true, root, branch: null, error: gitProblem(branch) };
-  });
+  const top = runGit(["rev-parse", "--show-toplevel"], folder);
+  if (top.status === 0 && !states.some((s) => samePath(s.root, top.stdout.trim()))) states.push(branchState(top.stdout.trim(), folder));
+  return states.length > 0 ? states : [{ isRepo: false }];
 }
 
 const configError = (file, message) => Object.assign(new Error(message), { configFile: file });

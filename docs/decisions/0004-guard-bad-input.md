@@ -22,7 +22,9 @@ input, so bad input means something is broken.
 - Every folder above the file that holds a `.git` counts as a repo root, as well as
   the top folder git reports, and the strictest answer wins. An edit to git's own files
   (`core.worktree`, or a `.git` file in a subfolder) can move the folder git reports;
-  it cannot move the folders on disk (BUG-031). When git fails in such a folder, the
+  it cannot move the folders on disk (BUG-031). git looks up the branch of such a
+  folder with `GIT_CEILING_DIRECTORIES` set to the folder above it, so a broken
+  `.git/HEAD` cannot make git answer for a repo further up (BUG-036). When git fails in such a folder, the
   repo exists and its branch is unknown: the register, its copies and the config are
   denied, with git's error in the reason. A git failure is never read as "not a repo".
 - The settings template sets `"onFailure": "block"`, so a crash, a timeout or a `node`
