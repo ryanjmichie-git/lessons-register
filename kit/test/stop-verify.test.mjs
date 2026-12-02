@@ -656,3 +656,11 @@ test("BUG-069: a link at .claude/logs to a folder inside the repo still works", 
   assert.equal(stop(dir), null);
   assert.equal(runs(dir), 1);
 });
+
+test("BUG-071: a link at .claude to a folder inside the repo whose name starts with .. still works", () => {
+  const { dir } = counted();
+  mkdirSync(join(dir, "..cache"));
+  symlinkSync(join(dir, "..cache"), join(dir, ".claude"), "junction");
+  assert.equal(stop(dir), null);
+  assert.equal(runs(dir), 1);
+});

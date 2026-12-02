@@ -195,7 +195,7 @@ async function gate(start, active) {
     const realRoot = realpathSync.native(root);
     const inRepo = (folder) => {
       const rel = path.relative(realRoot, realpathSync.native(folder));
-      return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+      return rel !== "" && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
     };
     const claudeDir = path.join(root, ".claude");
     if (existsSync(claudeDir) && !inRepo(claudeDir)) throw new Error(".claude leads outside the repository");
