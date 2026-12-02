@@ -36,7 +36,7 @@ file's folder, `.lessons-register.json`) and prints the hook output.
 | `.lessons-register.json` | Git repo, any branch that does not start with `lesson/`, or detached HEAD | deny, as spec 01 R1.5; reason points to a `lesson/*` branch |
 | `.lessons-register.json` | Git repo, branch starts with `lesson/` | ask: it also sets `verify` and `guardPath`, so a person confirms even here |
 | `.lessons-register.json` | Folder that is not a git repo | ask |
-| `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` (any folder); any file under `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.claude/hooks/`; `.claude/settings.json`, `.claude/settings.local.json`; `.cursor/rules/**`, `.cursor/hooks.json`; `.github/workflows/**`, `.github/CODEOWNERS`; the guard script itself (`config.guardPath`) — in a repo, in the user's home, or in any folder | Anywhere | ask, so a person confirms each edit |
+| `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.cursorrules`, `.mcp.json`, `.claude.json` (any folder); any file under `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.claude/hooks/`, `.claude/output-styles/`, `.claude/workflows/`, `.claude/plugins/`; `.claude/settings.json`, `.claude/settings.local.json`; `.cursor/rules/**`, `.cursor/hooks.json`; `.github/workflows/**`, `.github/CODEOWNERS`; the guard script itself (`config.guardPath`) — in a repo, in the user's home, or in any folder | Anywhere | ask, so a person confirms each edit |
 | Anything else, or a tool that does not edit files | Anywhere | allow (no output) |
 
 Confirm the list against current docs before you encode it (Codex and Cursor may
