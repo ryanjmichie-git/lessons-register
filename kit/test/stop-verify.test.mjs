@@ -64,8 +64,9 @@ function stop(dir, input = {}, env = { CLAUDE_PROJECT_DIR: dir }) {
     input: typeof input === "string" ? input : JSON.stringify(input),
     encoding: "utf8",
     env: { ...base, ...env },
+    timeout: 60000,
   });
-  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.status, 0, r.error ? r.error.message : r.stderr);
   return r.stdout === "" ? null : JSON.parse(r.stdout);
 }
 
@@ -289,4 +290,50 @@ test("decision 9: at most 8 blocks in one chain; stop_hook_active false starts a
   for (let i = 2; i <= 8; i++) assert.equal(stop(dir, active).decision, "block", `block ${i}`);
   assert.match(letGo(stop(dir, active)), /8 tries/);
   assert.equal(stop(dir).decision, "block", "a new turn blocks again");
+});
+
+// R3.5, decision 5: a timeout kills the whole process tree.
+
+function gone(pid) {
+  for (let i = 0; i < 40; i++) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === "ESRCH") return true;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  return false;
+}
+
+test("R3.5: a timeout kills verify and everything it started, and blocks", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs", verifyTimeoutSeconds: 1 });
+  // The grandchild shares verify's output pipes and outlives a kill of its parent alone.
+  check(dir, [
+    'const child = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "inherit" });',
+    'fs.writeFileSync("pid.txt", String(child.pid));',
+    'console.log("started");',
+    "setTimeout(() => {}, 60000);",
+  ].join("\n"));
+  const started = Date.now();
+  let pid;
+  try {
+    const out = stop(dir);
+    assert.ok(Date.now() - started < 20000, `${Date.now() - started} ms`);
+    assert.equal(out.decision, "block");
+    assert.match(out.reason, /`node check\.cjs` did not finish in 1 s/);
+    assert.match(out.reason, /started/);
+    pid = Number(readFileSync(join(dir, "pid.txt"), "utf8"));
+    assert.ok(gone(pid), "the grandchild is gone");
+  } finally {
+    pid ??= Number(existsSync(join(dir, "pid.txt")) ? readFileSync(join(dir, "pid.txt"), "utf8") : 0);
+    if (pid) {
+      try {
+        process.kill(pid);
+      } catch {
+        // Already gone, as it should be.
+      }
+    }
+  }
 });

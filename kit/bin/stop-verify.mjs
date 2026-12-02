@@ -107,23 +107,46 @@ function npmVerify(root) {
 // `shape` is the tail with every run of digits (timings, line numbers, PIDs) made
 // one "#" as it arrives, so the same failure gives the same shape however long the
 // numbers are, even when the output is longer than the tail.
-function run(command, cwd) {
+// On timeout the whole tree goes: the shell, npm, and the test runners under them.
+function run(command, cwd, seconds) {
   return new Promise((resolve) => {
-    const child = spawn(command, { cwd, shell: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const child = spawn(command, { cwd, shell: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let output = "";
     let shape = "";
+    let timedOut = false;
     const add = (chunk) => {
       output = (output + chunk).slice(-TAIL_CHARS);
       shape = (shape + chunk).replace(/[\d#]*\d[\d#]*/g, "#").slice(-TAIL_CHARS);
     };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child.pid);
+    }, seconds * 1000);
     child.stdout.setEncoding("utf8").on("data", add);
     child.stderr.setEncoding("utf8").on("data", add);
     child.on("error", (error) => {
+      clearTimeout(timer);
       add(`\n${error.message}`);
-      resolve({ code: null, output, shape });
+      resolve({ code: null, output, shape, timedOut });
     });
-    child.on("close", (code) => resolve({ code, output, shape }));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code, output, shape, timedOut });
+    });
   });
+}
+
+function killTree(pid) {
+  if (process.platform === "win32") {
+    const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+    spawnSync(taskkill, ["/pid", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+  } else {
+    try {
+      process.kill(-pid, "SIGKILL"); // the shell leads its own process group (detached)
+    } catch {
+      // The group is already gone.
+    }
+  }
 }
 
 async function gate(start, active) {
@@ -154,27 +177,28 @@ async function gate(start, active) {
   }
 
   const started = Date.now();
-  const r = await run(command, root);
+  const r = await run(command, root, seconds);
   const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
-  if (r.code === 0) {
+  if (r.code === 0 && !r.timedOut) {
     writeFileSync(stateFile, JSON.stringify({ passKey: key }));
     log(`pass in ${took}`);
     return null;
   }
-  const failHash = sha256(r.shape);
+  const failed = r.timedOut ? `did not finish in ${seconds} s` : "failed";
+  const failHash = sha256(failed, r.shape);
   const identical = state.failHash === failHash ? state.identical + 1 : 1;
   const blocks = active ? state.blocks ?? 0 : 0;
   if (identical >= MAX_IDENTICAL || blocks >= MAX_BLOCKS_PER_TURN) {
     writeFileSync(stateFile, JSON.stringify({ failHash, identical, blocks: 0 }));
-    log(`fail in ${took}: let go (${identical} identical, ${blocks} blocks this turn)`);
+    log(`${failed} in ${took}: let go (${identical} identical, ${blocks} blocks this turn)`);
     const why = identical >= MAX_IDENTICAL ? `failed ${identical} times in a row with the same output` : `still fails after ${blocks} tries this turn`;
     return { systemMessage: `Stop gate: \`${command}\` ${why}. The repo is red; fix it next turn.` };
   }
   writeFileSync(stateFile, JSON.stringify({ failHash, identical, blocks: blocks + 1 }));
-  log(`fail in ${took}: block (${identical} identical, block ${blocks + 1} this turn)`);
+  log(`${failed} in ${took}: block (${identical} identical, block ${blocks + 1} this turn)`);
   return {
     decision: "block",
-    reason: `\`${command}\` failed. Fix the cause before you finish; do not weaken, skip or delete the check.\n\n${r.output.trim()}`,
+    reason: `\`${command}\` ${failed}. Fix the cause before you finish; do not weaken, skip or delete the check.\n\n${r.output.trim()}`,
   };
 }
 
