@@ -111,6 +111,32 @@ Stop gate (`kit/bin/stop-verify.mjs`):
   `CLAUDE_PROJECT_DIR`. In a worktree Claude enters later, or after a `cd` into
   another repo, the gate still checks the first project.
 
+Loading the lessons (`kit/bin/sync-lessons.mjs`, the AGENTS.md block, the skill):
+
+- **Only the root AGENTS.md carries the block.** Cursor and Codex also read AGENTS.md
+  files in subfolders; sync does not write them and the check does not compare them.
+- **A repo with no AGENTS.md is not checked for the block,** and sync does not create
+  one: Cursor and Codex then do not see the lessons. Deleting the whole AGENTS.md
+  passes the check. The edit tools cannot delete a file, and a shell `rm` goes past
+  the guard, so only the diff in review shows it.
+- **The block is the register's text, verbatim.** Text around it can change on any
+  branch. The block itself only ever matches the register, so changing a lesson there
+  fails until the register says the same, and the register changes only on a
+  `lesson/*` branch.
+- **A copy is verbatim too.** A copy that needs other text, such as a Cursor `.mdc`
+  rule with frontmatter, cannot be a configured copy; Cursor reads the AGENTS.md block.
+- **Codex gets no skill from the kit.** Codex reads skills only from `.agents/skills/`
+  (`docs/research/tool-loading.md` Q9); the kit ships the skill to `.claude/skills/`,
+  which Claude Code and Cursor load. A Codex user can copy the folder to
+  `.agents/skills/`; Cursor then lists the skill twice.
+- **The skill's duplicate and conflict checks are the model's judgment.** The lesson
+  check enforces the source rule, the 40-lesson cap and the branch rule; nothing in
+  code compares the meaning of two lessons.
+- **The guard does not ask on `.agents/skills/`, `.cursor/skills/` or
+  `.codex/skills/`.** Cursor and Codex load skills from them (Q7, Q9), and spec 02's
+  table predates that research, so an edit there in Claude Code goes through without a
+  prompt. Cases wait in `evals/proposed/2026-12-02-sprint-04.md`.
+
 ## Real constraints
 
 Lesson check:
@@ -125,9 +151,9 @@ Lesson check:
   apart from line endings.
 - **A protected file that is a symbolic link always counts as changed.** git stores
   the link's target path; the check reads the file the link points to.
-- **A configured path that names no file protects nothing.** A typo in
-  `lessonsPath` or `copies` is not reported; the ok line shows `0 lessons` for a
-  missing register.
+- **A `lessonsPath` that names no file protects nothing.** The typo is not reported;
+  the ok line shows `0 lessons`, and no copy or AGENTS.md block is compared. A
+  `copies` path that names no file fails: that copy does not match the register.
 - **Path case and short names.** On Windows, a configured path whose case differs
   from the file's name, or an 8.3 short name such as `TEAM-L~1.MD`, is reported.
   On Linux it names a different file, so the check finds no register and prints
@@ -195,6 +221,22 @@ Stop gate:
   verify runs is not seen. As with the state file itself, this takes the shell, which
   the guard does not see.
 
+Loading the lessons:
+
+- **Cursor and Codex cannot include a file,** so they get a copy (`docs/research/tool-loading.md`
+  Q6, Q8; ADR 0007). Codex stops adding AGENTS.md files at 32 KiB in all
+  (`project_doc_max_bytes`, Q8). 40 lessons fit easily, but a long AGENTS.md plus the
+  block can cross the limit; the docs do not say whether Codex then cuts the file or
+  leaves it out.
+- **Claude Code reads AGENTS.md only when there is no CLAUDE.md** (Q2), so it needs the
+  import. With the "Project instructions" setting at `claude-md-and-agents-md`, or a
+  CLAUDE.md that imports AGENTS.md as well as the register, the lessons load twice.
+- **An AGENTS.md that is a link** (to CLAUDE.md, say) gets the block written through
+  the link when the target is inside the repo; sync refuses a link that leads outside.
+  If that CLAUDE.md also imports the register, Claude Code loads the lessons twice.
+- **An import inside a code block or a code span is not loaded** (Q1): the import line
+  must stand on its own line, as in the template.
+
 ## What "ask" does in each permission mode
 
 The guard answers "ask" for most instruction files, and the template adds `ask` rules
@@ -231,3 +273,9 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
   (`docs/research/claude-code-stop-hook.md` §2). A person checks once that the "repo
   is red" message shows in a real session. The gate's timeout test runs on Windows
   and Linux (CI); macOS is not tested.
+- **Cursor's side of the loading.** Every Cursor fact comes from docs.grok.com
+  (Cursor's desktop app is now called Grok Build), read through a tool that returns
+  processed text (`docs/research/tool-loading.md`, GROK-HOST). That Cursor loads the
+  AGENTS.md block and the skill from `.claude/skills/` has not been seen in a live
+  session; nor has Codex loading the block.
+- **The propose-lesson skill in a live session** (AC-05.5): the README's manual check.
