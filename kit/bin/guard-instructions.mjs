@@ -54,15 +54,17 @@ const gitFile = (shown) =>
 const fromMsys = (p, platform) => (platform === "win32" ? p.replace(/^\/([a-z])(?=\/|$)/i, (_, drive) => `${drive.toUpperCase()}:`) : p);
 
 // Absolute, with . and .. resolved. On Windows, also what Windows drops when it opens
-// a file: a \\?\ or \\.\ prefix and trailing dots and spaces. A stream or type after a
-// colon in any part (::$DATA, ::$INDEX_ALLOCATION, :notes) is cut, so the part is
-// judged as the file or folder it names.
+// a file, in its order: a \\?\ or \\.\ prefix; then . and .. (so .:x\.. cancels out);
+// then in each part a stream or type after a colon (::$DATA, ::$INDEX_ALLOCATION,
+// :notes), so the part is judged as the file or folder it names, and trailing dots
+// and spaces.
 function normalize(file, ctx) {
   let p = String(file);
   if (ctx.platform === "win32") {
     p = fromMsys(p, ctx.platform)
       .replaceAll("/", "\\").replace(/^\\\\[?.]\\(UNC\\)?/i, (_, unc) => (unc ? "\\\\" : ""));
-    p = p
+    return path.win32
+      .resolve(ctx.cwd ?? "", p)
       .split("\\")
       .map((part, i) => {
         const drive = i === 0 && /^[a-z]:/i.test(part) ? part.slice(0, 2) : "";
@@ -70,7 +72,6 @@ function normalize(file, ctx) {
         return drive + (/^\.+$/.test(name) ? name : name.replace(/[. ]+$/, ""));
       })
       .join("\\");
-    return path.win32.resolve(ctx.cwd ?? "", p);
   }
   return path.posix.resolve(ctx.cwd ?? "", p);
 }
