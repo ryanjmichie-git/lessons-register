@@ -70,7 +70,7 @@ export function loadConfig(root) {
 
 // Where the disk ignores case or knows a file by a short 8.3 name, git does not: a
 // configured name must be the file's own. Each part is looked up in its folder's listing.
-// Sync runs this first too, so it never writes one file under two names.
+// Sync runs this first too. It checks only names whose file exists.
 export function misspelled(root, config) {
   return [CONFIG, config.lessonsPath, ...config.copies]
     .filter((file) => existsSync(join(root, file)))

@@ -163,8 +163,13 @@ Lesson check:
   the ok line shows `0 lessons`, and no copy or AGENTS.md block is compared. A
   `copies` path that names no file fails: that copy does not match the register.
 - **Path case and short names.** On Windows, a configured path whose case differs
-  from the file's name, or an 8.3 short name such as `TEAM-L~1.MD`, is reported, and
-  sync writes nothing until the name is the file's own.
+  from the file's name, or an 8.3 short name such as `TEAM-L~1.MD`, is reported. For a
+  file that exists, sync writes nothing until the configured name is the file's own.
+  A copy that does not exist yet is not checked before sync first writes it: with
+  `DOCS/new.md` configured and a `docs/` folder, the file lands as `docs/new.md`, and
+  two copies that differ only in case (`c.md`, `C.md`) are written to one file. The
+  check then reports the file's own name, and sync writes nothing more until it is
+  fixed.
   On Linux it names a different file, so the check finds no register and prints
   `0 lessons` in its ok line. A variant of a protected name
   (`Lessons/Team-Lessons.md` beside `lessons/team-lessons.md`, or `docs/équipe.md`
