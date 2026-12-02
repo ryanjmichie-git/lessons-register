@@ -34,3 +34,17 @@ because P-evaluator-10 is reserved by the sprint 01 handoff. Results are `decide
   "any path with a `.git` segment asks". The bypass itself (BUG-036) is in the CLI's
   per-root branch lookup, which `decide` cannot see, so its fix needs a kit test, not
   a guard case.
+
+## Round 3 (sprint 02 evaluator, at `4c53a28`)
+
+No new case file rows. Both findings are in the CLI, which a guard case (a `ctx` for
+`decide`) cannot reach; each needs a kit test instead.
+
+- **BUG-038.** The BUG-036 setup, with a `;` anywhere in the path above the repo
+  (`:` on Linux and macOS), still allows the register on `main`: git splits
+  `GIT_CEILING_DIRECTORIES` on that character, so the ceiling does not hold. A kit
+  test: the BUG-036 test with the repo under a folder named `a;b`.
+- **BUG-039.** NotebookEdit input that carries a `file_path` as well as
+  `notebook_path` is judged by `file_path`. Whether Claude Code passes such a key to
+  a hook is not confirmed. A kit test: NotebookEdit with `file_path` set to an
+  ordinary file and `notebook_path` under `.claude/skills/` asks.
