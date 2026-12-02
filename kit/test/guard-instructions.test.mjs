@@ -173,6 +173,13 @@ test("decision 5: Windows name forms that open the same file are matched", () =>
   assert.equal(decision(linux(`${APP}/CLAUDE.md::$DATA`)), "allow");
 });
 
+test("BUG-034: on Windows a /c/... path is the C: drive, as Claude Code's Write tool reads it", () => {
+  assert.equal(decision(win("/c/Users/dev/work/app/lessons/team-lessons.md")), "deny");
+  assert.equal(decision(win("/C/Users/dev/work/app/.lessons-register.json")), "deny");
+  assert.equal(decision(win("/c/Users/dev/work/app/src/App.tsx")), "allow");
+  assert.equal(decision(linux("/c/Users/dev/work/app/lessons/team-lessons.md")), "allow");
+});
+
 test("a relative path resolves against cwd", () => {
   assert.equal(decision(linux("CLAUDE.md")), "ask");
   assert.equal(decision(linux(LESSONS)), "deny");
@@ -361,7 +368,7 @@ test("R2.4: a config the guard cannot parse asks for every edit and says so", (t
   for (const rel of ["src/a.ts", LESSONS]) {
     const r = hookDecision(runGuard(hookInput(dir, join(dir, rel))));
     assert.equal(r.decision, "ask", rel);
-    assert.match(r.reason, /\.lessons-register\.json/);
+    assert.match(r.reason, /Check the file being edited before you allow it, and fix .+\.lessons-register\.json so the guard can decide again/);
   }
   write(dir, ".lessons-register.json", JSON.stringify({ copies: "AGENTS.md" }));
   assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, "src", "a.ts")))).decision, "ask");
@@ -399,6 +406,37 @@ test("decision 7: a repo git cannot read still denies the register, and the reas
   const r = hookDecision(runGuard(hookInput(dir, join(dir, LESSONS))));
   assert.equal(r.decision, "deny");
   assert.match(r.reason, /git could not read this repository \(.+\)/);
+  assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, "src", "a.ts")))).decision, "allow");
+});
+
+test("BUG-031: an edit that moves git's top folder does not unprotect the register or the config", (t) => {
+  const dir = repo(t);
+  const elsewhere = tempDir(t);
+  const at = (rel) => hookDecision(runGuard(hookInput(dir, join(dir, rel)))).decision;
+  git(dir, "config", "core.worktree", elsewhere);
+  assert.equal(at(LESSONS), "deny");
+  assert.equal(at(".lessons-register.json"), "deny");
+  git(dir, "config", "--unset", "core.worktree");
+  write(dir, "lessons/.git", "gitdir: ../.git\n");
+  assert.equal(at(LESSONS), "deny");
+});
+
+test("BUG-032: a config with CRLF line endings is read", (t) => {
+  const dir = repo(t);
+  write(dir, ".lessons-register.json", '{\r\n  "copies": ["docs/copy.md"]\r\n}\r\n');
+  assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, "docs", "copy.md")))).decision, "deny");
+});
+
+test("BUG-032: at a detached HEAD the register and the config are denied, and the reason says so", (t) => {
+  const dir = repo(t);
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "seed");
+  git(dir, "checkout", "-q", "--detach");
+  for (const rel of [LESSONS, ".lessons-register.json"]) {
+    const r = hookDecision(runGuard(hookInput(dir, join(dir, rel))));
+    assert.equal(r.decision, "deny", rel);
+    assert.match(r.reason, /detached HEAD/, rel);
+  }
   assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, "src", "a.ts")))).decision, "allow");
 });
 

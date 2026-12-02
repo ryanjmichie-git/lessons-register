@@ -42,12 +42,16 @@ const ask = (reason) => ({ decision: "ask", reason });
 const badInput = (detail) =>
   ask(`The guard could not read this tool call (${detail}), so it cannot tell which file changes. Check the file before you allow the edit.`);
 
+// On Windows, Claude Code's file tools read /c/Users/... as C:\Users\....
+const fromMsys = (p, platform) => (platform === "win32" ? p.replace(/^\/([a-z])(?=\/|$)/i, (_, drive) => `${drive.toUpperCase()}:`) : p);
+
 // Absolute, with . and .. resolved. On Windows, also what Windows drops when it opens
 // a file: a \\?\ or \\.\ prefix, trailing dots and spaces, and a ::$DATA suffix.
 function normalize(file, ctx) {
   let p = String(file);
   if (ctx.platform === "win32") {
-    p = p.replaceAll("/", "\\").replace(/^\\\\[?.]\\(UNC\\)?/i, (_, unc) => (unc ? "\\\\" : "")).replace(/::\$DATA$/i, "");
+    p = fromMsys(p, ctx.platform)
+      .replaceAll("/", "\\").replace(/^\\\\[?.]\\(UNC\\)?/i, (_, unc) => (unc ? "\\\\" : "")).replace(/::\$DATA$/i, "");
     p = p
       .split("\\")
       .map((part) => (/^\.+$/.test(part) ? part : part.replace(/[. ]+$/, "")))
@@ -137,35 +141,44 @@ function nearestFolder(file) {
   }
 }
 
-// One git lookup for the folder. A git failure is never read as "not a repo": if a
-// .git is found above the folder, the repo exists and its branch is unknown.
-function gitInfo(folder) {
+const samePath = (a, b) => fold(path.resolve(a), process.platform) === fold(path.resolve(b), process.platform);
+
+// Every repo the file may be in. An edit to git's own files (core.worktree, or a .git
+// file in a subfolder) can move the top folder git reports, so each folder above the
+// file that holds a .git is a root too; the caller keeps the strictest answer. A git
+// failure is never read as "not a repo": the repo exists and its branch is unknown.
+function gitStates(folder) {
   const top = runGit(["rev-parse", "--show-toplevel"], folder);
-  if (top.status === 0) {
-    const root = top.stdout.trim();
-    const branch = runGit(["branch", "--show-current"], folder);
+  const roots = top.status === 0 ? [{ root: top.stdout.trim(), cwd: folder }] : [];
+  for (let dir = folder; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, ".git")) && !roots.some(({ root }) => samePath(root, dir))) roots.push({ root: dir, cwd: dir });
+    if (path.dirname(dir) === dir) break;
+  }
+  if (roots.length === 0) return [{ isRepo: false }];
+  return roots.map(({ root, cwd }) => {
+    if (top.status !== 0) return { isRepo: true, root, branch: null, error: gitProblem(top) };
+    const branch = runGit(["branch", "--show-current"], cwd);
     if (branch.status === 0) return { isRepo: true, root, branch: branch.stdout.trim() || null };
     return { isRepo: true, root, branch: null, error: gitProblem(branch) };
-  }
-  for (let dir = folder; ; dir = path.dirname(dir)) {
-    if (existsSync(path.join(dir, ".git"))) return { isRepo: true, root: dir, branch: null, error: gitProblem(top) };
-    if (path.dirname(dir) === dir) return { isRepo: false };
-  }
+  });
 }
 
+const configError = (file, message) => Object.assign(new Error(message), { configFile: file });
+
 function readConfig(base) {
+  const file = path.join(base, CONFIG);
   let text;
   try {
-    text = readFileSync(path.join(base, CONFIG), "utf8");
+    text = readFileSync(file, "utf8");
   } catch (error) {
     if (error.code === "ENOENT") return {};
-    throw new Error(`cannot read ${CONFIG}: ${error.code ?? error.message}`);
+    throw configError(file, `cannot read ${CONFIG}: ${error.code ?? error.message}`);
   }
   let raw;
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch (error) {
-    throw new Error(`cannot parse ${CONFIG}: ${error.message}`);
+    throw configError(file, `cannot parse ${CONFIG}: ${error.message}`);
   }
   const isPath = (v) => typeof v === "string" && v !== "";
   if (
@@ -176,7 +189,7 @@ function readConfig(base) {
     ("guardPath" in raw && !isPath(raw.guardPath)) ||
     ("copies" in raw && !(Array.isArray(raw.copies) && raw.copies.every(isPath)))
   ) {
-    throw new Error(`${CONFIG} must be an object where lessonsPath and guardPath are paths and copies is a list of paths`);
+    throw configError(file, `${CONFIG} must be an object where lessonsPath and guardPath are paths and copies is a list of paths`);
   }
   return raw;
 }
@@ -196,18 +209,18 @@ function realPath(file) {
 }
 
 function decideAt(filePath, input) {
-  const git = gitInfo(nearestFolder(filePath) ?? input.cwd);
-  const config = { guardPath: SELF, ...readConfig(git.isRepo ? git.root : input.cwd) };
-  return decide({
-    toolName: input.tool_name,
-    filePath,
-    toolInput: input.tool_input,
-    cwd: input.cwd,
-    platform: process.platform,
-    home: homedir(),
-    git,
-    config,
-  });
+  return gitStates(nearestFolder(filePath) ?? input.cwd).map((git) =>
+    decide({
+      toolName: input.tool_name,
+      filePath,
+      toolInput: input.tool_input,
+      cwd: input.cwd,
+      platform: process.platform,
+      home: homedir(),
+      git,
+      config: { guardPath: SELF, ...readConfig(git.isRepo ? git.root : input.cwd) },
+    }),
+  );
 }
 
 function hookDecision(stdin) {
@@ -225,11 +238,12 @@ function hookDecision(stdin) {
   if (typeof given !== "string" || given === "") return badInput("no file path");
   if (typeof input.cwd !== "string" || !path.isAbsolute(input.cwd)) return badInput("no absolute cwd");
   try {
-    const file = path.resolve(input.cwd, given);
-    const results = [...new Set([file, realPath(file)])].map((p) => decideAt(p, input));
+    const file = path.resolve(input.cwd, fromMsys(given, process.platform));
+    const results = [...new Set([file, realPath(file)])].flatMap((p) => decideAt(p, input));
     return results.reduce((a, b) => (RANK[b.decision] > RANK[a.decision] ? b : a));
   } catch (error) {
-    return ask(`The guard could not decide (${error.message}). Check the file before you allow the edit.`);
+    const fix = error.configFile ? `, and fix ${error.configFile} so the guard can decide again` : "";
+    return ask(`The guard could not decide (${error.message}). Check the file being edited before you allow it${fix}.`);
   }
 }
 
