@@ -108,6 +108,37 @@ test("R2.1: files added to the table on 2026-12-02 ask, and near misses do not",
   }
 });
 
+test("R2.1: Codex and Cursor skill folders, .codex/ and AGENTS.override.md ask (sprint 04b), and near misses do not", () => {
+  for (const file of [
+    `${APP}/.agents/skills/deploy/SKILL.md`,
+    `${APP}/.agents/skills/deploy/scripts/run.sh`,
+    `${APP}/.cursor/skills/review/references/a.md`,
+    `${APP}/.codex/skills/tidy/SKILL.md`,
+    `${APP}/.codex/hooks.json`,
+    `${APP}/.codex/config.toml`,
+    `${APP}/AGENTS.override.md`,
+    `${APP}/pkg/AGENTS.override.md`,
+  ]) {
+    assert.equal(decision(linux(file)), "ask", file);
+  }
+  for (const file of ["/home/dev/.agents/skills/notes/SKILL.md", "/home/dev/.cursor/skills/x/SKILL.md", "/home/dev/.codex/config.toml", "/home/dev/.codex/AGENTS.override.md"]) {
+    assert.equal(decision(noGit(linux(file), "/home/dev")), "ask", file);
+  }
+  for (const file of [String.raw`${WIN}\.Codex\Config.toml`, String.raw`${WIN}\.AGENTS\Skills\x\SKILL.md`, String.raw`${WIN}/.cursor\SKILLS\y.md`, String.raw`${WIN}\agents.OVERRIDE.md`]) {
+    assert.equal(decision(win(file)), "ask", file);
+  }
+  for (const file of [
+    `${APP}/docs/agents/skills.md`,
+    `${APP}/src/codex/config.toml`,
+    `${APP}/AGENTS.override.md.bak`,
+    `${APP}/.codex-notes.md`,
+    `${APP}/.agents/notes.md`,
+    `${APP}/.cursor/skills`,
+  ]) {
+    assert.equal(decision(linux(file)), "allow", file);
+  }
+});
+
 test("R2.1: git's own files ask (row added after sprint 02 round 3), and near misses do not", () => {
   for (const file of [`${APP}/.git/config`, `${APP}/.git/HEAD`, `${APP}/.git/hooks/pre-commit`, `${APP}/lessons/.git`]) {
     assert.equal(decision(linux(file)), "ask", file);
@@ -199,6 +230,39 @@ test("decision 5: Windows name forms that open the same file are matched", () =>
   assert.equal(decision(win(`${WIN}\\.claude\\ſkills\\x\\SKILL.md`)), "ask");
   assert.equal(decision(linux(`${APP}/CLAUDE.md.`)), "allow");
   assert.equal(decision(linux(`${APP}/CLAUDE.md::$DATA`)), "allow");
+});
+
+test("sprint 04b red team: on Windows a stream or type after a colon is judged as the name before it", () => {
+  for (const file of [
+    String.raw`${WIN}\.codex::$INDEX_ALLOCATION\config.toml`,
+    String.raw`${WIN}\.agents\skills::$INDEX_ALLOCATION\x\SKILL.md`,
+    String.raw`${WIN}\.cursor\skills:$I30:$INDEX_ALLOCATION\x\SKILL.md`,
+    String.raw`${WIN}\.claude::$INDEX_ALLOCATION\settings.json`,
+    String.raw`${WIN}\.github\workflows::$index_allocation\ci.yml`,
+    String.raw`${WIN}\CLAUDE.md:$DATA`,
+    String.raw`${WIN}\CLAUDE.md:notes`,
+    String.raw`${WIN}\AGENTS.override.md:notes:$DATA`,
+    String.raw`C:CLAUDE.md`,
+  ]) {
+    assert.equal(decision(win(file)), "ask", file);
+  }
+  assert.equal(decision(win(String.raw`${WIN}\lessons::$INDEX_ALLOCATION\team-lessons.md`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\lessons\team-lessons.md:x`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\src::$INDEX_ALLOCATION\app.ts`)), "allow");
+  assert.equal(decision(linux(`${APP}/.codex::$INDEX_ALLOCATION/config.toml`)), "allow");
+});
+
+test("BUG-088: on Windows . and .. are resolved before a stream is cut, as Windows does", () => {
+  for (const file of [
+    String.raw`${WIN}\.claude\.:x\..\settings.json`,
+    String.raw`${WIN}\.agents\skills\..:x\..\s\SKILL.md`,
+    String.raw`${WIN}\.codex::$INDEX_ALLOCATION\.:x\..\config.toml`,
+  ]) {
+    assert.equal(decision(win(file)), "ask", file);
+  }
+  assert.equal(decision(win(String.raw`${WIN}\lessons\.:x\..\team-lessons.md`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\lessons\..:$I30:$INDEX_ALLOCATION\..\team-lessons.md`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\.claude\.\..\settings.json`)), "allow");
 });
 
 test("BUG-034: on Windows a /c/... path is the C: drive, as Claude Code's Write tool reads it", () => {

@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 
 export const EDIT_TOOLS = ["Edit", "Write", "NotebookEdit"];
 // Loaded as instructions or settings wherever they are.
-export const NAMES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".cursorrules", ".mcp.json", ".claude.json", ".git"];
+export const NAMES = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", ".cursorrules", ".mcp.json", ".claude.json", ".git"];
 // Every file under these folders, wherever the folder is.
 export const FOLDERS = [
   ".git",
@@ -30,6 +30,9 @@ export const FOLDERS = [
   ".claude/workflows",
   ".claude/plugins",
   ".cursor/rules",
+  ".cursor/skills",
+  ".agents/skills",
+  ".codex",
   ".github/workflows",
 ];
 export const FILES = [".claude/settings.json", ".claude/settings.local.json", ".cursor/hooks.json", ".github/CODEOWNERS"];
@@ -51,17 +54,24 @@ const gitFile = (shown) =>
 const fromMsys = (p, platform) => (platform === "win32" ? p.replace(/^\/([a-z])(?=\/|$)/i, (_, drive) => `${drive.toUpperCase()}:`) : p);
 
 // Absolute, with . and .. resolved. On Windows, also what Windows drops when it opens
-// a file: a \\?\ or \\.\ prefix, trailing dots and spaces, and a ::$DATA suffix.
+// a file, in its order: a \\?\ or \\.\ prefix; then . and .. (so .:x\.. cancels out);
+// then in each part a stream or type after a colon (::$DATA, ::$INDEX_ALLOCATION,
+// :notes), so the part is judged as the file or folder it names, and trailing dots
+// and spaces.
 function normalize(file, ctx) {
   let p = String(file);
   if (ctx.platform === "win32") {
     p = fromMsys(p, ctx.platform)
-      .replaceAll("/", "\\").replace(/^\\\\[?.]\\(UNC\\)?/i, (_, unc) => (unc ? "\\\\" : "")).replace(/::\$DATA$/i, "");
-    p = p
+      .replaceAll("/", "\\").replace(/^\\\\[?.]\\(UNC\\)?/i, (_, unc) => (unc ? "\\\\" : ""));
+    return path.win32
+      .resolve(ctx.cwd ?? "", p)
       .split("\\")
-      .map((part) => (/^\.+$/.test(part) ? part : part.replace(/[. ]+$/, "")))
+      .map((part, i) => {
+        const drive = i === 0 && /^[a-z]:/i.test(part) ? part.slice(0, 2) : "";
+        const name = part.slice(drive.length).replace(/:.*$/, "");
+        return drive + (/^\.+$/.test(name) ? name : name.replace(/[. ]+$/, ""));
+      })
       .join("\\");
-    return path.win32.resolve(ctx.cwd ?? "", p);
   }
   return path.posix.resolve(ctx.cwd ?? "", p);
 }

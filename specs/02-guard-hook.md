@@ -36,7 +36,7 @@ file's folder, `.lessons-register.json`) and prints the hook output.
 | `.lessons-register.json` | Git repo, any branch that does not start with `lesson/`, or detached HEAD | deny, as spec 01 R1.5; reason points to a `lesson/*` branch |
 | `.lessons-register.json` | Git repo, branch starts with `lesson/` | ask: it also sets `verify` and `guardPath`, so a person confirms even here |
 | `.lessons-register.json` | Folder that is not a git repo | ask |
-| `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.cursorrules`, `.mcp.json`, `.claude.json`, a `.git` file (any folder); any file under `.git/`, `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.claude/hooks/`, `.claude/output-styles/`, `.claude/workflows/`, `.claude/plugins/`; `.claude/settings.json`, `.claude/settings.local.json`; `.cursor/rules/**`, `.cursor/hooks.json`; `.github/workflows/**`, `.github/CODEOWNERS`; the guard script itself (`config.guardPath`) — in a repo, in the user's home, or in any folder | Anywhere | ask, so a person confirms each edit |
+| `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `.cursorrules`, `.mcp.json`, `.claude.json`, a `.git` file (any folder); any file under `.git/`, `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.claude/hooks/`, `.claude/output-styles/`, `.claude/workflows/`, `.claude/plugins/`, `.cursor/skills/`, `.agents/skills/`, `.codex/`; `.claude/settings.json`, `.claude/settings.local.json`; `.cursor/rules/**`, `.cursor/hooks.json`; `.github/workflows/**`, `.github/CODEOWNERS`; the guard script itself (`config.guardPath`) — in a repo, in the user's home, or in any folder | Anywhere | ask, so a person confirms each edit |
 | Anything else, or a tool that does not edit files | Anywhere | allow (no output) |
 
 Confirm the list against current docs before you encode it (Codex and Cursor may
@@ -49,7 +49,10 @@ load more files; the docs-researcher records what each tool loads).
   (or `cwd` outside git). The config file is `.lessons-register.json` in that same
   folder.
 - **R2.2** Paths: resolve `..` and `.`; on Windows, match case-insensitively and
-  accept `\`, `/` and mixed separators. Git branch names stay case-sensitive.
+  accept `\`, `/` and mixed separators. On Windows, in the order Windows uses: `.` and
+  `..` are resolved first, so `.:x\..` cancels out; then a path part with a stream or
+  type after a colon (`CLAUDE.md:notes`, `.codex::$INDEX_ALLOCATION`) is judged as the
+  name before the colon. Git branch names stay case-sensitive.
 - **R2.3** The CLI prints `hookSpecificOutput` JSON with `permissionDecision` and a
   `permissionDecisionReason` for ask and deny. For allow it prints nothing (R0.5).
 - **R2.4** Bad or missing input: decide between fail-open and fail-closed (consider
@@ -80,7 +83,7 @@ recovery does. Do not try to parse shell commands.
 
 ## Acceptance criteria
 
-- **AC-02.1** `npm run evals -- --suite guard` passes 45/45 on dev, critical 0.
+- **AC-02.1** `npm run evals -- --suite guard` passes 68/68 on dev, critical 0.
 - **AC-02.2** The evaluator runs holdout with `--quiet`: 17/17.
 - **AC-02.3** `kit/test/guard-instructions.test.mjs` runs the CLI with stdin
   fixtures: exact JSON for ask and deny, nothing for allow, reasons that tell the
@@ -98,5 +101,5 @@ recovery does. Do not try to parse shell commands.
 
 ## Evals
 
-`evals/guard/` — dev 45 cases, holdout 17. Every case says why it exists.
+`evals/guard/` — dev 68 cases, holdout 17. Every case says why it exists.
 `/redteam guard` proposes new cases; see `evals/README.md`.
