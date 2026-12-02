@@ -47,9 +47,10 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   (`~/.claude/projects/*/memory/`) and `.claude/agent-memory/`, which agents write by
   design; files a CLAUDE.md pulls in with `@path`; files Codex reads under the
   fallback names set in `project_doc_fallback_filenames` (`docs/research/tool-loading.md`
-  Q8); a `CODEOWNERS` at the repo root or in `docs/`; managed settings, and Codex's
-  system files in `/etc/codex/` or `%ProgramData%\OpenAI\Codex\`
-  (`docs/research/cursor-codex-hooks.md` §4a); and everything under a
+  Q8); a `CODEOWNERS` at the repo root or in `docs/`; managed settings, Codex's
+  system files in `/etc/codex/` or `%ProgramData%\OpenAI\Codex\`, and Codex hooks in a
+  plugin's `hooks/hooks.json` or in the managed `requirements.toml` unless they sit
+  under a `.codex/` folder (`docs/research/cursor-codex-hooks.md` §4a); and everything under a
   `CLAUDE_CONFIG_DIR` that is not named `.claude`, or a `CODEX_HOME` that is not named
   `.codex`.
 - **git commands are not judged.** Edits to files under `.git/`, to a `.git` file, and
@@ -65,7 +66,8 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   (`docs/research/claude-code-hooks.md` §8). A git that refuses to work makes the
   guard deny the register, not allow it.
 - **Names match wherever they are.** A `.claude/skills/` folder inside
-  `node_modules`, or any `CLAUDE.md`, asks too.
+  `node_modules`, or any `CLAUDE.md`, asks too. Every file under a `.codex/` folder
+  asks, `~/.codex/` included, whatever it is, not only Codex's config and hooks.
 - **Case.** On Windows and macOS, names match whatever their case (and on macOS,
   whatever their Unicode form), because those disks ignore case by default. On a
   case-sensitive Mac volume, `claude.md` asks although it is a different file. On
@@ -76,8 +78,10 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   letters; those are not tested.
 - **Links.** The guard judges both the path it is given and the real path (symbolic
   links, junctions and 8.3 short names resolved), and keeps the stricter answer. A
-  hard link to CLAUDE.md under another name is not seen. An NTFS named stream such as
-  `CLAUDE.md:notes` is allowed; it is not the file's content.
+  hard link to CLAUDE.md under another name is not seen. On Windows, a path part with a
+  stream or type after a colon is judged as the name before it: `.codex::$INDEX_ALLOCATION`
+  opens the `.codex` folder, and a named stream such as `CLAUDE.md:notes` asks (and on
+  the register, is denied off a `lesson/*` branch) although it is not the file's content.
 - **A copy of the register named like an instruction file** (a copy called `AGENTS.md`)
   is allowed by the hook on a `lesson/*` branch, as the register is, but the
   template's `ask` rule for that name still prompts.
