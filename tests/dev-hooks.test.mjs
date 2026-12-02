@@ -44,24 +44,29 @@ test("relativeTo folds case and separators on Windows only", () => {
   assert.equal(relativeTo("/home/dev/repo", "/home/dev/other/CLAUDE.md", "linux"), null);
 });
 
-test("decideDev: lessons need a lesson/* branch; holdout is sealed; the rest is not its business", () => {
-  assert.ok(decideDev("lessons/team-lessons.md", "main"));
-  assert.ok(decideDev("lessons/team-lessons.md", "lessons/x"));
-  assert.equal(decideDev("lessons/team-lessons.md", "lesson/x"), null);
-  assert.ok(decideDev("evals/guard/holdout.jsonl", "lesson/x"));
-  assert.equal(decideDev("evals/guard/dev.jsonl", "main"), null);
-  assert.equal(decideDev("CLAUDE.md", "main"), null, "CLAUDE.md is an ask permission rule, not this hook");
-  assert.equal(decideDev(null, "main"), null);
+test("decideDev: holdout is sealed; the rest is not its business", () => {
+  assert.ok(decideDev("evals/guard/holdout.jsonl"));
+  assert.equal(decideDev("evals/guard/dev.jsonl"), null);
+  assert.equal(decideDev("lessons/team-lessons.md"), null, "the lessons rule is the kit guard's (AC-02.9)");
+  assert.equal(decideDev("CLAUDE.md"), null, "CLAUDE.md is an ask permission rule, not this hook");
+  assert.equal(decideDev(null), null);
 });
 
-test("protect-harness hook: denies a lessons edit on main and allows it on lesson/*", () => {
-  const main = repo("main");
-  const denied = hook(protect, main.dir, { tool_name: "Edit", tool_input: { file_path: join(main.dir, "lessons", "team-lessons.md") } });
+test("protect-harness hook: denies a holdout edit and leaves the register to the kit guard", () => {
+  const { dir } = repo("main");
+  const denied = hook(protect, dir, { tool_name: "Edit", tool_input: { file_path: join(dir, "evals", "guard", "holdout.jsonl") } });
   assert.equal(denied.status, 0);
   assert.equal(JSON.parse(denied.stdout).hookSpecificOutput.permissionDecision, "deny");
-  const lesson = repo("lesson/run-tests");
-  const allowed = hook(protect, lesson.dir, { tool_name: "Edit", tool_input: { file_path: join(lesson.dir, "lessons", "team-lessons.md") } });
-  assert.equal(allowed.stdout, "");
+  const lessons = hook(protect, dir, { tool_name: "Edit", tool_input: { file_path: join(dir, "lessons", "team-lessons.md") } });
+  assert.equal(lessons.stdout, "");
+});
+
+test("AC-02.9: this repo's settings run the kit guard on the edit tools", () => {
+  const settings = JSON.parse(readFileSync(join(here, "..", ".claude", "settings.json"), "utf8"));
+  const entries = settings.hooks.PreToolUse.filter((entry) => entry.matcher === "Edit|Write|NotebookEdit");
+  const commands = entries.flatMap((entry) => entry.hooks).map((h) => [h.command, ...(h.args ?? [])].join(" "));
+  assert.ok(commands.includes("node ${CLAUDE_PROJECT_DIR}/kit/bin/guard-instructions.mjs"), commands.join("\n"));
+  assert.ok(commands.includes("node ${CLAUDE_PROJECT_DIR}/scripts/dev/protect-harness.mjs"), commands.join("\n"));
 });
 
 test("protect-harness hook: bad input gives no decision and exit 0", () => {

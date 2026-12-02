@@ -33,6 +33,52 @@ Lesson check (`kit/bin/check-lessons.mjs`):
   relative to that folder: an absolute path, one that leads outside the repository,
   one that ends with a slash or one with a colon fails with one line.
 
+Guard hook (`kit/bin/guard-instructions.mjs`):
+
+- **It sees the file-edit tools, not shell commands.** `echo >> CLAUDE.md`, or a
+  harmless write followed by `mv notes.md CLAUDE.md`, goes past it. In a repo, the
+  lesson check and CI catch shell writes to the register; for other instruction
+  files, and outside a repo, only recovery (git, or a file-history tool) helps.
+- **It is wired into Claude Code only** (ADR 0006). In Cursor and Codex a hook "ask"
+  is ignored and the edit goes ahead, so the kit does not wire the guard there. The
+  register is still covered by CI; instruction files edited by those tools are not
+  covered before the edit.
+- **Some files agents load are not protected.** Auto memory
+  (`~/.claude/projects/*/memory/`) and `.claude/agent-memory/`, which agents write by
+  design; files a CLAUDE.md pulls in with `@path`; Codex's `AGENTS.override.md`,
+  `.codex/` and `.agents/skills/`; a `CODEOWNERS` at the repo root or in `docs/`;
+  managed settings; and everything under a `CLAUDE_CONFIG_DIR` that is not named
+  `.claude`.
+- **git commands are not judged.** Edits to files under `.git/`, to a `.git` file, and
+  inside any other gitdir (a bare repo, `--separate-git-dir`) ask. But `git switch`, `git config` or a hook installed with `git config core.hooksPath`
+  run through the shell, which the guard does not see. Switching to a `lesson/*`
+  branch is how the design lets the register change; the pull request is the check.
+  In a repo, the lesson check still fails a register edit made off a `lesson/*` branch.
+- **The user's git config is not guarded.** A Write to `~/.gitconfig` or
+  `~/.config/git/config` is allowed. It can set `core.hooksPath` (code that runs on a
+  later git command) or make git refuse to work. They are among Claude Code's own
+  protected paths: it prompts in default and acceptEdits, lets its classifier decide
+  in auto, denies in dontAsk and allows in bypassPermissions
+  (`docs/research/claude-code-hooks.md` §8). A git that refuses to work makes the
+  guard deny the register, not allow it.
+- **Names match wherever they are.** A `.claude/skills/` folder inside
+  `node_modules`, or any `CLAUDE.md`, asks too.
+- **Case.** On Windows and macOS, names match whatever their case (and on macOS,
+  whatever their Unicode form), because those disks ignore case by default. On a
+  case-sensitive Mac volume, `claude.md` asks although it is a different file. On
+  Linux, names match exactly, even on a folder that ignores case (WSL on `/mnt/c`, or
+  ext4 with casefold): there a case variant such as `Lessons/Team-Lessons.md` opens
+  the register and passes the guard. In a repo, the lesson check still sees the
+  register change. A file system's own case table can differ from Unicode in rare
+  letters; those are not tested.
+- **Links.** The guard judges both the path it is given and the real path (symbolic
+  links, junctions and 8.3 short names resolved), and keeps the stricter answer. A
+  hard link to CLAUDE.md under another name is not seen. An NTFS named stream such as
+  `CLAUDE.md:notes` is allowed; it is not the file's content.
+- **A copy of the register named like an instruction file** (a copy called `AGENTS.md`)
+  is allowed by the hook on a `lesson/*` branch, as the register is, but the
+  template's `ask` rule for that name still prompts.
+
 ## Real constraints
 
 Lesson check:
@@ -60,6 +106,44 @@ Lesson check:
   in rare letters, and those are not tested. While a variant is only an untracked
   file on a disk that tells case apart, the check does not see it.
 
+Guard hook:
+
+- **A crash lets edits through on older Claude Code.** The template sets
+  `"onFailure": "block"`, which needs Claude Code v2.1.295 or later. What older
+  versions do with the field is not documented; by default a hook that crashes,
+  times out or cannot start lets the edit go ahead (ADR 0004).
+- **On Windows, `node` must be a real `node.exe` on `PATH`.** The hook runs in exec
+  form, with no shell, so a `.cmd` shim does not work.
+- **Broken input asks.** Input the guard cannot read, or a `.lessons-register.json`
+  it cannot read or parse, makes every edit ask until it is fixed (ADR 0004). The
+  register at its default path stays denied off a `lesson/*` branch meanwhile; a
+  register or copy at a configured path is protected only through "ask".
+- **When git cannot read a repo** (for example "dubious ownership"), the register and
+  the config are denied, with git's error in the reason, until git works there.
+- **An edit to the settings takes effect at once.** Once a person allows an edit
+  that removes the hook, the rest of that session is unguarded.
+- **Cloud sessions.** In Claude Code cloud threads in a project, the docs say a
+  repository's `.claude/settings.json` hooks do not apply; only CI covers them.
+- **Speed.** On Windows the hook adds about 70 ms to each file edit in a repo, and
+  about 50 ms outside one, git calls included (median of 20 runs on Windows 11,
+  2026-12-02). A file inside a repo that sits in another repo takes one more git call.
+
+## What "ask" does in each permission mode
+
+The guard answers "ask" for most instruction files, and the template adds `ask` rules
+for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
+`docs/research/claude-code-hooks.md` §5, §8 and `docs/research/claude-code-precedence.md` §5.
+
+| Mode | The hook's "ask" | An explicit `ask` rule |
+| --- | --- | --- |
+| default | Not documented per mode. The docs say "ask" "prompts the user to confirm." | Prompts. |
+| acceptEdits | Not documented. | Prompts ("Actions no mode auto-approves"). |
+| plan | Not documented. | Prompts ("Actions no mode auto-approves"). |
+| auto | Goes to the permission prompt; the classifier does not decide it. | Prompts. |
+| dontAsk | Not documented. The docs say anything that would prompt is denied. | Denied. |
+| bypassPermissions | Not documented. | Prompts ("Explicit ask rules ... still prompt"). |
+| `claude -p` | Not named. Calls that need approval are denied unless an allow rule, a hook, a `canUseTool` callback or `--permission-prompt-tool` approves them. | Denied, unless `--permission-prompt-tool` answers. |
+
 ## Not yet verified
 
 - **Base refs in CI.** The GitHub docs do not say whether `origin/<base>` exists
@@ -67,4 +151,11 @@ Lesson check:
   is detached on a push (`docs/research/github-actions-refs.md`, sections 4 and 5).
   The first pull request run of the lesson check will show it.
 - **macOS.** No test or CI leg runs there. Path case should behave as on Windows,
-  because the default macOS disk also ignores case; that is not tested.
+  because the default macOS disk also ignores case; that is not tested. The guard's
+  macOS rules are tested only through `decide`, with paths written by hand.
+- **The "Not documented" rows above.** A person checks them once in a real session
+  (a temp folder, the template, one CLAUDE.md edit in default, acceptEdits and
+  bypassPermissions) and records the result in HANDOFF.md.
+- **The template's rule paths.** That `Edit(/**/CLAUDE.md)` matches a CLAUDE.md at the
+  project root as well as in subfolders follows from gitignore syntax; it has not been
+  seen in a live session.

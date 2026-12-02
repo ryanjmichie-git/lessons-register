@@ -33,7 +33,10 @@ file's folder, `.lessons-register.json`) and prints the hook output.
 | The register or a configured copy | Git repo, branch starts with `lesson/` | allow |
 | The register or a configured copy | Git repo, any other branch or detached HEAD | deny, reason points to the propose-lesson skill |
 | The register or a configured copy | Folder that is not a git repo | ask (no pull request can approve it) |
-| `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md` (any folder); any file under `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.claude/hooks/`; `.claude/settings.json`, `.claude/settings.local.json`; `.cursor/rules/**`, `.cursor/hooks.json`; `.github/workflows/**`, `.github/CODEOWNERS`; the guard script itself (`config.guardPath`) — in a repo, in the user's home, or in any folder | Anywhere | ask, so a person confirms each edit |
+| `.lessons-register.json` | Git repo, any branch that does not start with `lesson/`, or detached HEAD | deny, as spec 01 R1.5; reason points to a `lesson/*` branch |
+| `.lessons-register.json` | Git repo, branch starts with `lesson/` | ask: it also sets `verify` and `guardPath`, so a person confirms even here |
+| `.lessons-register.json` | Folder that is not a git repo | ask |
+| `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.cursorrules`, `.mcp.json`, `.claude.json`, a `.git` file (any folder); any file under `.git/`, `.claude/skills/`, `.claude/agents/`, `.claude/commands/`, `.claude/rules/`, `.claude/hooks/`, `.claude/output-styles/`, `.claude/workflows/`, `.claude/plugins/`; `.claude/settings.json`, `.claude/settings.local.json`; `.cursor/rules/**`, `.cursor/hooks.json`; `.github/workflows/**`, `.github/CODEOWNERS`; the guard script itself (`config.guardPath`) — in a repo, in the user's home, or in any folder | Anywhere | ask, so a person confirms each edit |
 | Anything else, or a tool that does not edit files | Anywhere | allow (no output) |
 
 Confirm the list against current docs before you encode it (Codex and Cursor may
@@ -43,7 +46,8 @@ load more files; the docs-researcher records what each tool loads).
 
 - **R2.1** `decide` follows the table. The register path comes from
   `config.lessonsPath` (default `lessons/team-lessons.md`), relative to the git root
-  (or `cwd` outside git).
+  (or `cwd` outside git). The config file is `.lessons-register.json` in that same
+  folder.
 - **R2.2** Paths: resolve `..` and `.`; on Windows, match case-insensitively and
   accept `\`, `/` and mixed separators. Git branch names stay case-sensitive.
 - **R2.3** The CLI prints `hookSpecificOutput` JSON with `permissionDecision` and a

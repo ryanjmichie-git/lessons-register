@@ -52,3 +52,11 @@ Checked against a maintainer's user-level setup and the docs
 - Seen live: an edit to a holdout file is refused by the `deny` rule with a generic
   message, and the hook's reason is not shown. The hook's holdout branch is the
   backstop if that rule is ever removed.
+
+## Amended 2026-12-02 (sprint 02, AC-02.9)
+
+The lessons rule moved from `scripts/dev/protect-harness.mjs` to the kit's own guard,
+`kit/bin/guard-instructions.mjs`, which `.claude/settings.json` now runs beside the dev
+hook on Edit, Write and NotebookEdit. The dev hook keeps only the holdout rule. The
+guard is registered without `"onFailure": "block"` for now: that field needs Claude
+Code v2.1.295, and this machine runs 2.1.292. Add it after upgrading.
