@@ -19,14 +19,17 @@ misses critical (L-03, L-07, L-12, L-16, L-17).
 - **R1.2** Config: read `.lessons-register.json` at the root if present
   (`lessonsPath`, `copies`, `baseBranch`); else use `lessons/team-lessons.md`, no
   copies and `main`.
-- **R1.3** A lesson is a line that starts with `- ` or `* `. Every lesson needs
-  `Source:` followed by at least one of: an http(s) URL, a commit hash (7–40 hex
-  characters), or a `path:line` reference. Header text is not a lesson.
+- **R1.3** A lesson is a line that starts with `- ` or `* `. A line ends at LF, CR
+  or CRLF, as in CommonMark. Every lesson needs `Source:` followed by at least one
+  of: an http(s) URL, a commit hash (7–40 hex characters), or a `path:line`
+  reference. Header text is not a lesson.
 - **R1.4** At most 40 lessons. The message says to merge lessons or turn ones that
   recur into checks.
-- **R1.5** Branch rule: the register and every copy may change only on a branch whose
-  name starts with `lesson/` (case-sensitive). A change is any difference since the
-  merge base with the base branch, committed or not, plus uncommitted changes.
+- **R1.5** Branch rule: the register, every copy and `.lessons-register.json` may
+  change only on a branch whose name starts with `lesson/` (case-sensitive). The
+  config is covered because it says which files the rule protects. A change is any
+  difference since the merge base with the base branch, committed or not, plus
+  uncommitted changes.
   - Branch name: `GITHUB_HEAD_REF` if set, else the current branch, else none
     (detached HEAD is not a lesson branch).
   - Base: `origin/$GITHUB_BASE_REF` if set, else the configured `baseBranch`
