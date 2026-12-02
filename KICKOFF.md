@@ -17,9 +17,10 @@ they register. Then give me a table:
 
 Cover at least:
 
-1. **Stop hooks.** If a user-level Stop hook already runs `.claude/verify` (or forces a
-   HANDOFF.md rewrite), recommend removing this repo's Stop entry so verify does not
-   run twice, or keeping both and why.
+1. **Stop hooks.** If a user-level Stop hook already runs verify (or forces a
+   HANDOFF.md rewrite), recommend removing this repo's Stop entry (the kit gate,
+   `kit/bin/stop-verify.mjs`) so verify does not run twice, or keeping both and why
+   (`docs/stop-gate.md`, "Run verify once, not twice").
 2. **Duplicated rules.** Anything in this repo's `CLAUDE.md` that my user-level
    CLAUDE.md or rules already say. User level wins for personal preferences; this
    repo wins for project rules.

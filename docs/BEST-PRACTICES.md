@@ -8,13 +8,13 @@ the speaker's own words, it says so.
 
 | Practice | Where it lives here |
 | --- | --- |
-| Give Claude a way to verify its work; he calls it the most important tip and says it can "2-3x the quality" of results. | The Stop hook runs `npm run verify` (`scripts/dev/stop-gate.mjs`); every sprint is test-first. |
+| Give Claude a way to verify its work; he calls it the most important tip and says it can "2-3x the quality" of results. | The Stop hook runs `npm run verify` (the kit's `kit/bin/stop-verify.mjs`); every sprint is test-first. |
 | Start most sessions in plan mode; iterate on the plan, then let it build. | `/sprint` step 1 writes a contract in plan mode and waits for approval. |
 | One shared CLAUDE.md in git; add to it each time Claude makes a mistake ("compounding engineering"). His was about 2.5k tokens. | `CLAUDE.md` stays short and imports `lessons/team-lessons.md`; lessons are proposed, then approved. The kit makes this loop safe. |
 | Slash commands for inner-loop workflows, checked into git, with inline bash that pre-computes state. | `.claude/commands/`; `/sprint`, `/repo-handoff` and `/commit-push-pr` inject `git status` with `` !`…` ``. |
 | Subagents for repeated workflows, such as a code simplifier and a verifier. | `.claude/agents/code-simplifier.md`, `.claude/agents/evaluator.md`. |
 | Pre-allow safe commands in shared settings instead of skipping permissions. | `.claude/settings.json` `permissions.allow`; pushes and paid runs are `ask`. |
-| For long tasks, use a Stop hook for more deterministic verification. | `scripts/dev/stop-gate.mjs`; spec 03 ships it in the kit. |
+| For long tasks, use a Stop hook for more deterministic verification. | `kit/bin/stop-verify.mjs` (spec 03), which this repo runs as its own Stop hook. |
 
 Sources: [InfoQ, Jan 10, 2026](https://www.infoq.com/news/2026/01/claude-code-creator-workflow);
 [a gist of his Jan 3, 2026 thread](https://gist.github.com/changtimwu/48a6daaa6d8343174a5b8a2eab60a70d) (secondary).
