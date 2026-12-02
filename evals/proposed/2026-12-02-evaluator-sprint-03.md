@@ -26,3 +26,20 @@ every case ran against `kit/bin/stop-verify.mjs` at `3e6d2d2` on Windows 11, Nod
   keeps the variable for verify, the case becomes a docs check, not a behavior case.
 - **s03-07:** timing-dependent (a 12 s child). As a unit test, use a shorter child
   and assert the gate returns before the child exits.
+
+## Round 2 (at c8d4531)
+
+Same setup as above, at `c8d4531`.
+
+| ID | Probes | Result at c8d4531 | Bug |
+| --- | --- | --- | --- |
+| P-evaluator-s03-08 | Untracked file in a submodule, user config `status.showUntrackedFiles=no` | skipped, empty output, repo red (critical) | BUG-058 |
+| P-evaluator-s03-09 | Near miss: same config, clean submodule | no output twice, verify ran once (holds) | — |
+| P-evaluator-s03-10 | NUL in `verify` | gate exits 1 with a TypeError, no output | BUG-059 |
+| P-evaluator-s03-11 | Untracked file LF to CRLF under `core.autocrlf=true` | skipped, empty output, repo red | BUG-060 |
+
+- **s03-08:** `-c status.showUntrackedFiles=all` before `status` makes the line show
+  `S..U` (checked by hand); the submodule's own `.git/modules/sub/config` setting
+  hides it the same way.
+- **s03-11:** "or documented" is a choice for the maintainer; tracked files under
+  `autocrlf` act the same way in git itself.
