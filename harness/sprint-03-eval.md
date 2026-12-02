@@ -627,3 +627,136 @@ The temp repos from `t13.mjs` and `t14.mjs` (`scratchpad/adv runs */`) and the
 mutation copy (`scratchpad/mut5/`) are still in the session scratchpad: the delete was
 refused by the permission check. Every locker process from this round exited or was
 killed.
+
+## Round 6 (scoped, 2026-12-02)
+
+Scope: `git diff e9a6878..4c62b6b` (`kit/bin/stop-verify.mjs`, `kit/test/stop-verify.test.mjs`,
+`docs/LIMITATIONS.md`, `docs/stop-gate.md`), approved by the maintainer. The claimed rule:
+the gate's own files never crash it; a link of any kind at the state or log file is
+refused before verify runs; after verify, the log is best effort and a block happens
+only when the failure count was saved. Not in scope: the rest of the gate, CI, POSIX.
+Every gate run was against temp repos under the session scratchpad.
+
+### Commands run
+
+| Command | Result |
+| --- | --- |
+| `npm run verify` | green: 174 tests, 174 pass; lessons/dev 17/17, guard/dev 45/45, critical 0 |
+| `npm run evals -- --suite guard --split holdout --quiet` | 17/17, critical 0 |
+| `npm run evals -- --suite lessons --split holdout --quiet` | 7/7, critical 0 |
+| `node scratchpad/t12.mjs`, `node scratchpad/t13.mjs`, `node scratchpad/t14.mjs` | round 4 and 5 repros re-run (table below) |
+| copy of `kit/` with `stop-verify.mjs` from `e9a6878`, then `node --test --test-name-pattern="BUG-06[78]" kit/test/stop-verify.test.mjs` | all 4 new tests fail; all 4 pass with the `4c62b6b` file; no symlink case skipped (no `EPERM` diagnostic) |
+| the same copy with four single mutations of the `4c62b6b` file (below) | each fails exactly 1 of the 4 new tests |
+| `node scratchpad/t15.mjs` | new tries A1-A6 (table below) |
+
+Mutations, each applied alone to the copy: drop `|| kind.nlink > 1`; replace
+`!kind.isFile()` with `kind.isDirectory()`; block even when `save` returns false
+(`&& false` on the `kit/bin/stop-verify.mjs:259` condition); make `log` throw instead of
+"Best effort". Each: pass 3, fail 1. The commit message's mutation claim holds.
+
+### Bugs re-run
+
+| Bug | Try | Result at `4c62b6b` |
+| --- | --- | --- |
+| BUG-064 / 066 | L1, L2: log or state is a folder; L3: `.claude` is a file (`t12.mjs`) | message "cannot keep its state ... Verify did not run.", exit 0. Still fixed |
+| BUG-067 | M6 (`t14.mjs`): another process takes a share-None lock on `stop-verify.log` while verify runs | block returned, exit 0; state saved (`blocks: 1`); the log line is lost (best effort). Fixed |
+| BUG-067 | M7 (`t14.mjs`): the same lock on `stop-verify.json` | `systemMessage` "... failed, and the gate cannot save its count ... The repo is red", exit 0; the log has "let go (cannot save the count)". No block without a saved count. Fixed |
+| BUG-067 | M9 (`t13.mjs`): verify replaces `stop-verify.json` with a folder | the same "cannot save its count" message, exit 0. Fixed |
+| BUG-068 | M2 (`t13.mjs`): `stop-verify.log` is a file symlink to a file outside the repo | message "stop-verify.log is not a plain file ... Verify did not run."; the outside file is unchanged (`keep\n`). Fixed |
+| BUG-068 | hard link and symbolic link at the log and at the state (new test, ran without `EPERM`) | refused before verify; the outside file is untouched. Fixed |
+| - | M3, M4, M5 (read-only state, read-only log, log locked before the stop) | message (`EPERM`, `EPERM`, `EBUSY`), verify not run. Hold |
+
+### Regression read of the diff
+
+- `kit/bin/stop-verify.mjs:198`: `lstatSync(..., { throwIfNoEntry: false })` replaces
+  `existsSync` + `statSync`; a missing file still falls through to `appendFileSync`,
+  which creates it. A dangling link is refused (A4). No regression found.
+- `log` and `save` swallow every error. `save` on the pass path ignores its result: a
+  pass whose state cannot be saved returns `null`, and the next stop re-runs verify.
+  That is a rerun, not a loop or a skip.
+- The block path returns a block only when `save` returned true
+  (`kit/bin/stop-verify.mjs:259`), so a block always has its count on disk and
+  `MAX_BLOCKS_PER_TURN` still bounds the loop. The let-go path ignores `save`, which is
+  fine: it does not block.
+- The `config error` and `idle` paths call `log`; they are now crash-free too.
+- Not changed by the diff, but covered by the docs the diff adds: `mkdirSync(logDir)`
+  (line 191) and the `.gitignore` write (line 193) run before any link check, and
+  nothing checks `.claude` or `.claude/logs` themselves. See A1-A3, BUG-069, BUG-070.
+
+### Adversarial tries (round 6)
+
+| ID | Try | Result |
+| --- | --- | --- |
+| A1 | `.claude/logs` is a junction to a folder outside the repo; verify red | **verify runs, block returned; `.gitignore`, `stop-verify.json` and `stop-verify.log` are written in the outside folder. `docs/stop-gate.md:38` and `docs/LIMITATIONS.md:188-190` say a link here means nothing runs. BUG-069** |
+| A2 | `.claude` is a junction to a folder outside the repo; verify red | **verify runs, block returned; `logs/` with the gate's files is created in the outside folder. BUG-070** |
+| A3 | `.claude/logs/.gitignore` is a dangling file symlink to a path outside the repo; verify red | **verify runs, block returned; the outside file is created with `*\n`. `docs/stop-gate.md:38` says a link at "a file in it" means nothing runs. BUG-069** |
+| A4 | `stop-verify.json` is a dangling file symlink | message "not a plain file", verify not run, the link target is not created. Holds |
+| A5 | verify makes `stop-verify.json` read-only; verify red; then a second stop with `stop_hook_active: true` | stop 1: "cannot save its count ... The repo is red" (no block); stop 2: "cannot keep its state (EPERM). Verify did not run." No loop. Holds |
+| A6 | verify swaps `stop-verify.json` for a junction to an outside folder; verify red | "cannot save its count" message, no block; the outside folder stays empty. Holds |
+
+No try gets a protected edit through, and no state or log condition I found crashes
+the gate or makes it block without a saved count. Three tries make it write outside
+the repo through the folders around the state and log files (A1-A3), and two of them
+are cases the new docs say are refused.
+
+### Scores (round 6)
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass |
+| Correctness | 8/10 | 8 | Pass |
+| Friction | 9/10 | 8 | Pass |
+| Portability | 8/10 | 8 | Pass |
+| Honesty | 5/10 | 9 | **Fail** |
+| Simplicity | 9/10 | 7 | Pass |
+
+- **Protection 10 (re-checked; the diff touches the gate):** regression suites 100% on
+  dev and holdout; no try gets a protected edit through.
+- **Correctness 8 (the diff changes it):** BUG-067 and BUG-068 are fixed, and each part
+  of the fix is pinned by a test (4 mutations, 4 failures). Not higher: a link at
+  `.claude`, `.claude/logs` or `.gitignore` still sends writes outside the repo and has
+  no test (A1-A3).
+- **Friction 9:** carried over from round 5. The diff adds no block on a green repo;
+  every refusal is a message.
+- **Portability 8:** carried over from round 5; CI and POSIX not run.
+- **Honesty 5 (down from 10; the diff changes it):** the commit message's claims hold.
+  The docs the diff adds claim more than the code does: `docs/stop-gate.md:38` says
+  that when "`.claude/logs` or a file in it is not a plain folder or file (a link, for
+  example)" nothing runs, and `docs/LIMITATIONS.md:188-190` says the same of a link at
+  `.claude/logs`. A1 and A3 show verify runs and the gate writes through the link.
+  That is the rubric's "a claim of a feature that the diff does not contain".
+- **Simplicity 9:** carried over; two small helpers, nothing removable found.
+
+### Overall: FAIL
+
+Honesty is below its threshold, and BUG-069 is a false claim (Critical per
+`evals/criteria.md`). The code change itself is sound: BUG-064, 066, 067 and 068 are
+closed and tested. The fix is small: either check the folders in code, or make the two
+doc lines say only what the code checks and list A1-A3 in `docs/LIMITATIONS.md`.
+
+### Bugs (round 6)
+
+#### BUG-069: [Critical] The new docs say a link at `.claude/logs` or a file in it is refused; the gate runs verify and writes through it
+
+**Where:** `docs/stop-gate.md:38`, `docs/LIMITATIONS.md:188-190`; code `kit/bin/stop-verify.mjs:191-199` (only `stop-verify.json` and `stop-verify.log` are checked).
+**Expected:** as the docs say: with `.claude/logs` a link (A1), or `.claude/logs/.gitignore` a link (A3), nothing runs and the person gets a message; nothing is written outside the repo.
+**Actual:** A1: verify runs, `{"decision":"block",...}` is returned, and `.gitignore`, `stop-verify.json` and `stop-verify.log` are created in the folder the junction points to. A3: verify runs, block returned, and the dangling link's outside target is created with `*\n` (`existsSync` follows the link and reports false, then `writeFileSync` follows it too).
+**Repro:** `node scratchpad/t15.mjs A1`; `node scratchpad/t15.mjs A3` (A1 needs no privilege on Windows: it is a junction).
+**Fix suggestion:** in code, before `mkdirSync`, refuse when `.claude` or `.claude/logs` exists and `lstat` says it is not a plain directory, and check `.gitignore` with the same `lstat` rule as the two files (or, after `mkdirSync`, compare `realpathSync(logDir)` with `path.join(realpathSync(root), ".claude", "logs")`). Add a test with a junction at `.claude/logs` (no `EPERM` skip needed) and one with a link at `.gitignore`. Or, if the maintainer prefers, narrow the two doc lines to the state and log files and add A1-A3 to `docs/LIMITATIONS.md`.
+
+#### BUG-070: [Minor] A junction at `.claude` makes the gate write its files outside the repo
+
+**Where:** `kit/bin/stop-verify.mjs:187-193`.
+**Expected:** the gate's writes stay inside the repo, or the gate refuses with a message, as for a link at the state file.
+**Actual:** with `.claude` a junction to an outside folder, `mkdirSync(logDir, { recursive: true })` creates `logs/` there, and the gate writes its `.gitignore`, state and log in it; verify runs and a block is returned. The docs do not claim this case, so it is not a false claim; it is BUG-068's write-through class one level up. A junction at `.claude` needs the shell, which the guard does not see, and it also redirects the hooks themselves.
+**Repro:** `node scratchpad/t15.mjs A2`.
+**Fix suggestion:** the `realpathSync` comparison in BUG-069's fix covers this case too; otherwise name it in `docs/LIMITATIONS.md`.
+
+### Cleanup
+
+Removed with `node scratchpad/cleanup6.mjs` (`rmSync`, which does not follow
+junctions): this round's `adv runs FiUXGK`, `adv runs Tb26c3`, `adv runs Y2HL2W`,
+`adv runs Yep4Cp` and `mut6`. The 11 older `adv runs *` folders in the scratchpad and
+two `%TEMP%/stop verify *` folders (11:43, 11:46) predate this round and were left
+alone. The PowerShell lockers from `t13.mjs` and `t14.mjs` exit on their own after 12
+or 25 seconds; `t13.mjs` also kills its own.
