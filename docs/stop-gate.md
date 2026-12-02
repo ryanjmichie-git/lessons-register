@@ -9,10 +9,17 @@ it at `.claude/hooks/stop-verify.mjs`.
 
 - `verify` from `.lessons-register.json`, else `npm run verify` when `package.json`
   has a `verify` script. With neither, the gate is idle and tells you so at each stop.
+  `verify` must be one line: `cmd.exe` would run only the first of several. To run
+  several checks, join them with `&&` or put them in one npm script.
 - It runs in the repository's top folder, found from the folder the session started
-  in, through the platform shell (`cmd.exe` on Windows, `/bin/sh` elsewhere).
-- `verifyTimeoutSeconds` (default 300) bounds the run. On timeout the gate stops the
-  command and everything it started.
+  in, through the platform shell (`cmd.exe` on Windows, `/bin/sh` elsewhere), as it
+  would in a terminal there. A command both shells understand (`npm run verify`,
+  `node scripts/check.mjs`) works for a team on both systems; `./check.sh` does not
+  run in `cmd.exe`.
+- `verifyTimeoutSeconds` (default 300, from 1 to 2147483) bounds the run. On timeout
+  the gate stops the shell and the processes under it.
+- When the command exits, its exit code decides. The gate reads output for one more
+  second, then stops, so a process that verify leaves running does not hold the turn.
 
 Keep the hook's own `timeout` (600 in the template) above `verifyTimeoutSeconds`.
 Claude Code cancels a hook that reaches its timeout and drops its output, so the
@@ -23,7 +30,7 @@ turn would end with no verdict (`docs/research/claude-code-stop-hook.md` §5).
 | Situation | Result |
 | --- | --- |
 | Verify passes | The turn ends. |
-| Nothing changed since the last pass (same commit, same files, untracked ones included) | Verify is skipped; the turn ends. |
+| Nothing changed since the last pass (same commit, same files, untracked ones included) | Verify is skipped; the turn ends. While a submodule has local edits, verify runs at every stop. |
 | Verify fails, or does not finish in time | Claude keeps working. It is told the command, not to weaken the check, and the last 4,000 characters of output. |
 | The same failure 3 times in a row (numbers such as timings ignored) | The turn ends with a message to you that the repo is red. |
 | 8 blocks in one turn, whatever the output | The same. |

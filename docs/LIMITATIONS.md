@@ -92,9 +92,12 @@ Stop gate (`kit/bin/stop-verify.mjs`):
 - **A config it cannot use, or no verify command, does not block.** It runs nothing
   and tells the person at each stop. Claude cannot fix the config off a `lesson/*`
   branch, and a block would push it to add a weak `verify` script.
-- **The skip ignores ignored files.** Verify is skipped when HEAD, the index and the
-  working tree (untracked files' contents included) match the last pass. A change to
-  a file git ignores (`.env`, build output) does not run verify again.
+- **The skip sees what git sees.** Verify is skipped when HEAD, the index and the
+  working tree (untracked files' contents included) match the last pass. A change git
+  does not report does not run verify again: a file git ignores (`.env`, build
+  output), or a file marked with `git update-index --assume-unchanged` or
+  `--skip-worktree`. While a submodule has local edits, git cannot tell one edit from
+  the next, so verify runs at every stop until the submodule is clean or committed.
 - **It checks the project the session started in.** Verify runs in the top folder of
   `CLAUDE_PROJECT_DIR`. In a worktree Claude enters later, or after a `cd` into
   another repo, the gate still checks the first project.
@@ -164,6 +167,13 @@ Stop gate:
   test covers a child that holds verify's output open. A process that verify detaches
   on purpose (its own group, or a parent that has already exited) may survive; that
   is not tested.
+- **Output after the shell exits is cut off.** The shell's exit code decides; the gate
+  reads output for one more second, then stops. A process verify left running keeps
+  running, and what it prints after that second is not in the block reason.
+- **One `verify` string, two shells.** It runs in `cmd.exe` on Windows and `/bin/sh`
+  elsewhere, as typed in a terminal there. `./check.sh` does not run in `cmd.exe`, and
+  `.\check.cmd` does not run in `/bin/sh`; a team on both systems needs a command both
+  understand, such as an npm script.
 - **The log grows.** `.claude/logs/stop-verify.log` gains one line per stop and is
   never trimmed.
 

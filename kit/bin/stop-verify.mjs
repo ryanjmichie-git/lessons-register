@@ -21,6 +21,8 @@ import { fileURLToPath } from "node:url";
 const CONFIG = ".lessons-register.json";
 const TAIL_CHARS = 4000;
 const DEFAULT_TIMEOUT_SECONDS = 300;
+const MAX_TIMEOUT_SECONDS = 2147483; // setTimeout's limit, 2^31 - 1 ms
+const PIPE_GRACE_MS = 1000;
 const MAX_IDENTICAL = 3;
 const MAX_BLOCKS_PER_TURN = 8;
 
@@ -43,11 +45,14 @@ function sha256(...parts) {
 function fingerprint(root, command, seconds) {
   const parts = [
     git(root, ["rev-parse", "--verify", "-q", "HEAD"]),
-    git(root, ["status", "--porcelain", "-z", "--untracked-files=all"]),
+    git(root, ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=none"]),
     git(root, ["diff", "HEAD", "--no-ext-diff", "--no-textconv", "--no-color"]),
   ];
   const untracked = git(root, ["ls-files", "-z", "--others", "--exclude-standard"]);
   if (untracked === null || parts.includes(null)) return null;
+  // A submodule with local edits (S.M. or S..U) shows the same lines however often
+  // it is edited again, so there is nothing to compare: verify runs.
+  if (parts[1].toString("utf8").split("\0").some((entry) => /^[12u] \S\S S.(M.|.U)/.test(entry))) return null;
   const names = untracked.toString("utf8").split("\0").filter(Boolean);
   const blobs = names.length === 0 ? "" : git(root, ["hash-object", "--stdin-paths"], names.join("\n"));
   if (blobs === null) return null;
@@ -61,6 +66,11 @@ function loadState(file) {
   } catch {
     return {};
   }
+}
+
+// JSON as Windows editors may save it: with or without a byte order mark.
+function parseJson(text) {
+  return JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
 }
 
 function repoRoot(start) {
@@ -78,25 +88,27 @@ function readConfig(root) {
   }
   let raw;
   try {
-    raw = JSON.parse(text.replace(/^﻿/, ""));
+    raw = parseJson(text);
   } catch (error) {
     return { error: `cannot be parsed as JSON (${error.message})` };
   }
+  // One line only: cmd.exe would run just the first line of several.
+  // A timer cannot hold more than MAX_TIMEOUT_SECONDS.
   if (
     raw === null ||
     typeof raw !== "object" ||
     Array.isArray(raw) ||
-    ("verify" in raw && !(typeof raw.verify === "string" && raw.verify.trim() !== "")) ||
-    ("verifyTimeoutSeconds" in raw && !(typeof raw.verifyTimeoutSeconds === "number" && Number.isFinite(raw.verifyTimeoutSeconds) && raw.verifyTimeoutSeconds > 0))
+    ("verify" in raw && !(typeof raw.verify === "string" && raw.verify.trim() !== "" && !/[\r\n]/.test(raw.verify))) ||
+    ("verifyTimeoutSeconds" in raw && !(typeof raw.verifyTimeoutSeconds === "number" && raw.verifyTimeoutSeconds >= 1 && raw.verifyTimeoutSeconds <= MAX_TIMEOUT_SECONDS))
   ) {
-    return { error: 'must be an object where "verify" is a non-empty string and "verifyTimeoutSeconds" a number above 0' };
+    return { error: `must be an object where "verify" is a one-line command and "verifyTimeoutSeconds" a number from 1 to ${MAX_TIMEOUT_SECONDS}` };
   }
   return { verify: raw.verify, timeout: raw.verifyTimeoutSeconds };
 }
 
 function npmVerify(root) {
   try {
-    const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+    const pkg = parseJson(readFileSync(path.join(root, "package.json"), "utf8"));
     return typeof pkg?.scripts?.verify === "string" ? "npm run verify" : null;
   } catch {
     return null;
@@ -108,15 +120,27 @@ function npmVerify(root) {
 // one "#" as it arrives, so the same failure gives the same shape however long the
 // numbers are, even when the output is longer than the tail.
 // On timeout the whole tree goes: the shell, npm, and the test runners under them.
+// The shell's exit code decides. A process it left running may hold the output
+// open, so the gate reads for PIPE_GRACE_MS more after the shell exits, then stops.
+// Verify runs as it would in a terminal: without NoDefaultCurrentDirectoryInExePath,
+// so on Windows a script in the repo root is found by its bare name.
 function run(command, cwd, seconds) {
   return new Promise((resolve) => {
-    const child = spawn(command, { cwd, shell: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== "nodefaultcurrentdirectoryinexepath"));
+    const child = spawn(command, { cwd, env, shell: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let output = "";
     let shape = "";
     let timedOut = false;
+    let code = null;
+    let grace;
     const add = (chunk) => {
       output = (output + chunk).slice(-TAIL_CHARS);
       shape = (shape + chunk).replace(/[\d#]*\d[\d#]*/g, "#").slice(-TAIL_CHARS);
+    };
+    const finish = () => {
+      clearTimeout(timer);
+      clearTimeout(grace);
+      resolve({ code, output, shape, timedOut });
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -125,14 +149,19 @@ function run(command, cwd, seconds) {
     child.stdout.setEncoding("utf8").on("data", add);
     child.stderr.setEncoding("utf8").on("data", add);
     child.on("error", (error) => {
-      clearTimeout(timer);
       add(`\n${error.message}`);
-      resolve({ code: null, output, shape, timedOut });
+      finish();
     });
-    child.on("close", (code) => {
+    child.on("exit", (exitCode) => {
+      code = exitCode;
       clearTimeout(timer);
-      resolve({ code, output, shape, timedOut });
+      grace = setTimeout(() => {
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish();
+      }, PIPE_GRACE_MS);
     });
+    child.on("close", finish);
   });
 }
 
@@ -150,6 +179,7 @@ function killTree(pid) {
 }
 
 async function gate(start, active) {
+  if (!existsSync(start)) return { systemMessage: `Stop gate: the project folder ${start} does not exist. Verify did not run.` };
   const root = repoRoot(start);
   const logDir = path.join(root, ".claude", "logs");
   mkdirSync(logDir, { recursive: true });
@@ -203,7 +233,8 @@ async function gate(start, active) {
 }
 
 async function main() {
-  // Windows: never run a git.exe, node.exe or npm.cmd from the folder being checked.
+  // Windows: the gate's own git calls never run a git.exe from the folder being
+  // checked. Verify is started without this (see run).
   process.env.NoDefaultCurrentDirectoryInExePath = "1";
   let input = {};
   try {

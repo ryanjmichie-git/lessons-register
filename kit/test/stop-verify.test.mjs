@@ -81,12 +81,30 @@ test("R3.1: runs `verify` from the config in the repo root; a pass prints nothin
   assert.equal(readFileSync(join(dir, "ran.txt"), "utf8"), "yes", "verify runs in the repo root, not the session folder");
 });
 
-test("R3.1: with no config, runs `npm run verify` through the platform shell", () => {
+test("R3.1: with no config, runs `npm run verify` through the platform shell; its failure blocks", () => {
   const { dir } = repo();
   write(dir, "package.json", JSON.stringify({ scripts: { verify: "node check.cjs" } }));
   check(dir, 'fs.writeFileSync("ran.txt", "yes"); process.exit(0);');
   assert.equal(stop(dir), null);
   assert.equal(readFileSync(join(dir, "ran.txt"), "utf8"), "yes");
+  check(dir, FAIL);
+  const out = stop(dir);
+  assert.equal(out.decision, "block", "BUG-055: npm's exit code reaches the gate");
+  assert.match(out.reason, /`npm run verify` failed[\s\S]*2 tests failed/);
+});
+
+test("BUG-051: a package.json that starts with a byte order mark still names the verify script", () => {
+  const { dir } = repo();
+  write(dir, "package.json", `﻿${JSON.stringify({ scripts: { verify: "node check.cjs" } })}`);
+  check(dir, FAIL);
+  assert.equal(stop(dir).decision, "block");
+});
+
+test("BUG-055: a config with CRLF line ends and a byte order mark is read", () => {
+  const { dir } = repo();
+  config(dir, `﻿{\r\n  "verify": "node check.cjs"\r\n}\r\n`);
+  check(dir, FAIL);
+  assert.equal(stop(dir).decision, "block");
 });
 
 test("decision 1: without CLAUDE_PROJECT_DIR the stdin cwd is the start folder", () => {
@@ -108,7 +126,19 @@ test("decision 3: no verify command means the gate is idle and says so", () => {
 });
 
 test("decision 2: a bad config runs nothing and tells the person", () => {
-  const bad = ["{not json", "[]", "null", JSON.stringify({ verify: "" }), JSON.stringify({ verify: 7 }), JSON.stringify({ verifyTimeoutSeconds: 0 }), JSON.stringify({ verifyTimeoutSeconds: "5" })];
+  const bad = [
+    "{not json",
+    "[]",
+    "null",
+    JSON.stringify({ verify: "" }),
+    JSON.stringify({ verify: 7 }),
+    JSON.stringify({ verify: "node ok.cjs\nnode check.cjs" }), // BUG-050: cmd.exe would run the first line only
+    JSON.stringify({ verify: "node check.cjs\r" }),
+    JSON.stringify({ verifyTimeoutSeconds: 0 }),
+    JSON.stringify({ verifyTimeoutSeconds: "5" }),
+    JSON.stringify({ verifyTimeoutSeconds: 0.5 }), // BUG-052: below 1 s
+    JSON.stringify({ verifyTimeoutSeconds: 3000000 }), // BUG-052: past what a timer can hold
+  ];
   for (const text of bad) {
     const { dir } = repo();
     config(dir, text);
@@ -154,17 +184,30 @@ test("decision 10: input that is not JSON still runs the gate", () => {
   assert.equal(stop(dir, "").decision, "block");
 });
 
-test("decision 4: on Windows a git.exe or node.exe in the repo is not run", { skip: process.platform !== "win32" && "Windows only" }, () => {
+test("decision 4: on Windows the gate's own git calls never run a git.exe from the repo", { skip: process.platform !== "win32" && "Windows only" }, () => {
   const { dir } = repo();
   config(dir, { verify: "node check.cjs" });
   check(dir, PASS);
-  for (const exe of ["git.exe", "node.exe"]) copyFileSync(process.execPath, join(dir, exe));
+  copyFileSync(process.execPath, join(dir, "git.exe"));
   // A planted git.exe (a copy of node) would run the script named after git's first argument.
   for (const name of ["rev-parse", "status", "diff", "ls-files", "hash-object"]) write(dir, name, 'require("node:fs").writeFileSync("planted.txt", "ran");\n');
-  // A planted node.exe would run check.cjs too; make that visible.
-  check(dir, 'if (process.execPath.toLowerCase().startsWith(process.cwd().toLowerCase())) fs.writeFileSync("planted.txt", "node"); process.exit(0);');
   assert.equal(stop(dir), null);
   assert.equal(existsSync(join(dir, "planted.txt")), false);
+});
+
+test("BUG-053: on Windows verify finds a script in the repo root as a cmd window does", { skip: process.platform !== "win32" && "Windows only" }, () => {
+  const { dir } = repo();
+  config(dir, { verify: "check.cmd" });
+  write(dir, "check.cmd", "@echo off\r\nexit /b 0\r\n");
+  // Claude Code may hand the hook this variable already; verify must not inherit it.
+  assert.equal(stop(dir, {}, { CLAUDE_PROJECT_DIR: dir, NoDefaultCurrentDirectoryInExePath: "1" }), null);
+});
+
+test("BUG-057: a start folder that does not exist gets a message and no new folders", () => {
+  const ghost = join(work, "ghost dir");
+  const out = stop(ghost);
+  assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"]);
+  assert.equal(existsSync(ghost), false);
 });
 
 // R3.3, decisions 6 and 7: skip when nothing changed since the last pass. R3.5: the log.
@@ -345,4 +388,61 @@ test("R3.6: the template registers the gate at Stop in exec form, timeout above 
   assert.deepEqual(template.hooks.Stop, [
     { hooks: [{ type: "command", command: "node", args: ["${CLAUDE_PROJECT_DIR}/.claude/hooks/stop-verify.mjs"], timeout: 600 }] },
   ]);
+});
+
+// Fix round 1.
+
+test("BUG-049: while a submodule has local edits, verify runs at every stop", () => {
+  const sub = repo();
+  const { dir, g } = counted();
+  g("-c", "protocol.file.allow=always", "submodule", "add", "-q", sub.dir.replace(/\\/g, "/"), "sub");
+  g("commit", "-q", "-m", "submodule");
+  g("config", "submodule.sub.ignore", "dirty"); // hides the edits from a plain git status
+  write(dir, "sub/README.md", "edit one\n");
+  stop(dir);
+  assert.equal(runs(dir), 1);
+  write(dir, "sub/README.md", "edit two\n");
+  stop(dir);
+  assert.equal(runs(dir), 2, "a second edit inside the submodule");
+  write(dir, "sub/new.txt", "x\n");
+  stop(dir);
+  assert.equal(runs(dir), 3, "a new file inside the submodule");
+  g("-C", "sub", "checkout", "-q", "--", "README.md");
+  rmSync(join(dir, "sub", "new.txt"));
+  stop(dir);
+  stop(dir);
+  assert.equal(runs(dir), 4, "with the submodule clean again, the skip works");
+});
+
+test("BUG-055: on a detached HEAD the skip works as on a branch", () => {
+  const { dir, g } = counted();
+  g("checkout", "-q", "--detach");
+  stop(dir);
+  stop(dir);
+  assert.equal(runs(dir), 1);
+  write(dir, "README.md", "changed\n");
+  stop(dir);
+  assert.equal(runs(dir), 2);
+});
+
+test("BUG-054: a passing verify that leaves a process holding its output still passes, quickly", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs", verifyTimeoutSeconds: 30 });
+  check(dir, [
+    'const child = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 15000)"], { detached: true, stdio: "inherit", windowsHide: true });',
+    'fs.writeFileSync("pid.txt", String(child.pid));',
+    "child.unref();",
+    'console.log("all green");',
+  ].join("\n"));
+  const started = Date.now();
+  try {
+    assert.equal(stop(dir), null);
+    assert.ok(Date.now() - started < 8000, `${Date.now() - started} ms`);
+  } finally {
+    try {
+      process.kill(Number(readFileSync(join(dir, "pid.txt"), "utf8")));
+    } catch {
+      // Already gone.
+    }
+  }
 });
