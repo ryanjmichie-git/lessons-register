@@ -252,6 +252,19 @@ test("sprint 04b red team: on Windows a stream or type after a colon is judged a
   assert.equal(decision(linux(`${APP}/.codex::$INDEX_ALLOCATION/config.toml`)), "allow");
 });
 
+test("BUG-088: on Windows . and .. are resolved before a stream is cut, as Windows does", () => {
+  for (const file of [
+    String.raw`${WIN}\.claude\.:x\..\settings.json`,
+    String.raw`${WIN}\.agents\skills\..:x\..\s\SKILL.md`,
+    String.raw`${WIN}\.codex::$INDEX_ALLOCATION\.:x\..\config.toml`,
+  ]) {
+    assert.equal(decision(win(file)), "ask", file);
+  }
+  assert.equal(decision(win(String.raw`${WIN}\lessons\.:x\..\team-lessons.md`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\lessons\..:$I30:$INDEX_ALLOCATION\..\team-lessons.md`)), "deny");
+  assert.equal(decision(win(String.raw`${WIN}\.claude\.\..\settings.json`)), "allow");
+});
+
 test("BUG-034: on Windows a /c/... path is the C: drive, as Claude Code's Write tool reads it", () => {
   assert.equal(decision(win("/c/Users/dev/work/app/lessons/team-lessons.md")), "deny");
   assert.equal(decision(win("/C/Users/dev/work/app/.lessons-register.json")), "deny");
