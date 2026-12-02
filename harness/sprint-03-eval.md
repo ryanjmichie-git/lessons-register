@@ -348,3 +348,154 @@ or pass), -15 (BUG-064).
 ### Proposed lessons (round 3)
 
 - When a fingerprint reads `git diff`, pin every setting that can hide a change (`--ignore-submodules=none`), as with `status`; `status --porcelain=v2` does not carry a submodule's checked-out commit. Source: `harness/sprint-03-eval.md` BUG-063.
+
+## Round 4 (scoped, 2026-12-02)
+
+Scope: `git diff 4ef1939..40f765c` (`kit/bin/stop-verify.mjs`, `kit/test/stop-verify.test.mjs`,
+`docs/LIMITATIONS.md`, `docs/stop-gate.md`, the contract's new note under decision 6),
+plus new tries on the gitlink check's edges and on git settings in a repo with no
+submodules. Not re-graded: the rest of the gate, CI, POSIX. Branch
+`feature/03-stop-gate` at `40f765c`, git 2.53.0.windows.1. Scripts are in the
+evaluator's session scratchpad (`scratchpad/` below). Every gate run used temp repos
+under the scratchpad; none pointed `CLAUDE_PROJECT_DIR` at this repo.
+
+### Commands run
+
+| Command | Result |
+| --- | --- |
+| `npm run verify` | tests 168, pass 168, fail 0; lessons/dev 17/17, guard/dev 45/45 |
+| `npm run evals -- --suite guard --split holdout --quiet` | 17/17, critical 0 |
+| `npm run evals -- --suite lessons --split holdout --quiet` | 7/7, critical 0 |
+| `node scratchpad/t10.mjs J1`, `J2`, `J2b`, `J8`; `node scratchpad/repro-submodule.mjs`; `node scratchpad/t6.mjs` | round 1 to 3 bugs re-run (table below) |
+| `node scratchpad/mut4.mjs` | each change in `40f765c` reverted in a copy of `kit/` (table below) |
+| `node scratchpad/t11.mjs [K1..K8]`, `node scratchpad/t12.mjs` | new tries (table below) |
+
+### Bugs re-run
+
+| Bug | Repro | Result at `40f765c` |
+| --- | --- | --- |
+| BUG-063 | `t10.mjs J1` (`.gitmodules` `ignore = all`), `J2` (user `diff.ignoreSubmodules = all`), `J2b` (control) | each: first stop passes, red commit in `sub` blocks, verify ran 2 times. Fixed |
+| BUG-064 | `t10.mjs J8` (`.claude/logs` is a committed file) | three stops, each a `systemMessage` ("cannot keep its state ... Verify did not run"), exit 0, no crash. Fixed as round 3's "or says so" option; see BUG-066 for the state files |
+| BUG-049 | `repro-submodule.mjs` | second edit in `sub` (red) blocks, verify ran 2 times. Still fixed without the removed regex |
+| BUG-058 | `t6.mjs` D5b (user `status.showUntrackedFiles=no`, untracked file in `sub` goes red) | blocks, verify ran 2 times. Still fixed without the removed `-c` |
+
+Each change, reverted in a copy of `kit/` (`mut4.mjs`), against the new test file:
+
+| Mutation | Tests that fail |
+| --- | --- |
+| N1: drop the gitlink check (`:49`) | BUG-049, BUG-058, BUG-063 |
+| N3: drop the `try` around the state folder (`:188-194`) | BUG-064 |
+| N5: the whole round 3 file (`git show 4ef1939:kit/bin/stop-verify.mjs`) | BUG-049, BUG-063, BUG-064 |
+| N4: replace the gitlink check with "`.gitmodules` exists" | **none** (an embedded repo added with `git add`, a gitlink with no `.gitmodules`, has no test; the code handles it, K4) |
+
+The fix commit's claims ("dropping the gitlink check fails the BUG-049, 058 and 063
+tests; rethrowing in the new catch fails the BUG-064 test") hold.
+
+### Regression read of the diff
+
+- **Gitlink check (`kit/bin/stop-verify.mjs:48-49`):** `ls-files -z --stage` lists the
+  index; any `160000 ` entry means no fingerprint. A git error gives `null`, also no
+  fingerprint (verify runs). Under a sparse index, plain `ls-files` expands sparse
+  directories, so a submodule inside them still shows (K5). Runs before
+  `rev-parse HEAD`, so an unborn HEAD still ends in `null`. Cost: one more git call
+  that prints the whole index at each stop; acceptable at the 1 GB `maxBuffer`.
+- **Removed `-c status.showUntrackedFiles=all`, `--porcelain=v2`, `--ignore-submodules=none`
+  and the `S.M.`/`S..U` regex:** each only mattered with a submodule, which now
+  returns before them. `--untracked-files=all` on the command line still overrides a
+  user's `status.showUntrackedFiles`. v1 porcelain carries the same paths and states
+  for plain files. No regression found (round 1 to 3 repros above).
+- **`try` around the state folder (`:188-194`):** covers `mkdirSync` and the
+  `.gitignore` write only. The state file and log writes after verify runs
+  (`:196`, `:220`, `:229`, `:234`) are outside it: BUG-066.
+- **Docs:** `docs/LIMITATIONS.md:101-103` and `docs/stop-gate.md:33` now say verify is
+  never skipped in a repo with submodules, which matches the code. The contract note
+  under decision 6 records the maintainer's decision.
+
+### Adversarial tries (round 4)
+
+Each repo: config `{"verify":"node check.cjs"}`, `check.cjs` counts runs and exits 1
+when the named file contains `RED`. Each try: green edit, stop; red edit, stop.
+
+| # | Try | Result |
+| --- | --- | --- |
+| K1 | Submodule committed, then `git rm --cached sub` (gone from the index, still in HEAD); commits inside `sub` | blocks, runs 2 (`sub/` is listed as untracked, `hash-object` fails on a folder, so no fingerprint) |
+| K1b | Same, edits not committed inside `sub` | blocks, runs 2 |
+| K2 | `git submodule add` staged, not committed; commits inside `sub` | blocks, runs 2 |
+| K3 | Untracked nested repo `inner/` with a commit; commits inside it | blocks, runs 2 |
+| K3b | Untracked nested repo with no commits; uncommitted edits | blocks, runs 2 |
+| K4 | Embedded repo added with `git add inner` (gitlink, no `.gitmodules`), user `diff.ignoreSubmodules = all`; commits inside | blocks, runs 2 (no test covers this, see N4) |
+| K5 | `index.sparse=true`, `sparse-checkout set --cone mods` (one sparse directory entry), submodule at `mods/sub`, user `diff.ignoreSubmodules = all`; commits inside | blocks, runs 2 |
+| K6 | No submodule. User config `core.ignoreStat = true` (`GIT_CONFIG_GLOBAL`); tracked `app.cfg` added and committed under it, then edited green, then red | **red skipped, runs 1, `git status` clean. BUG-065** |
+| K7 | No submodule. `GIT_CONFIG_COUNT`/`KEY_0`/`VALUE_0` set `core.fsmonitor` to a hook that reports no changes; tracked edit green, then red | **red skipped, runs 1; plain `git status` shows `M app.cfg`. BUG-065** |
+| K8 | No submodule. Repo config `filter.nolocal.clean = sed -e /^local/d`, `.gitattributes` `*.cfg filter=nolocal`; add `local=green`, stop; change to `local=RED`, stop | **red skipped, runs 2 of 3 stops; status ` M app.cfg` both times, `git diff HEAD` empty. BUG-065** |
+| L1 | `.claude/logs/stop-verify.log` is a folder; verify red | **verify runs (red), then the gate exits 1 with `EISDIR`, no output. BUG-066** |
+| L2 | `.claude/logs/stop-verify.json` is a folder; verify red | **same, `EISDIR` at the state write. BUG-066** |
+| L3 | `.claude` is a file | `systemMessage`, exit 0 (the new `try` catches it) |
+
+Severity reasoning for BUG-065: K6 sets the same assume-unchanged bit that
+`docs/LIMITATIONS.md:100-101` lists, K8 is a clean filter, the same mechanism as the
+line-end rule at `:104-106`, and K7 needs a monitor that lies to git itself. All
+three are "a change git does not report" (`:97-98`), the class the maintainer
+accepted in rounds 2 and 3, and the person, not the agent, sets them. So they are
+filed as a missing LIMITATIONS entry (Minor), not as a Critical R3.3 bypass. If the
+maintainer reads R3.3 as covering filters, BUG-065 is Critical and the sprint fails.
+
+### Scores (round 4)
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass |
+| Correctness | 8/10 | 8 | Pass |
+| Friction | 9/10 | 8 | Pass |
+| Portability | 8/10 | 8 | Pass |
+| Honesty | 9/10 | 9 | Pass |
+| Simplicity | 9/10 | 7 | Pass |
+
+- **Protection 10 (up from 7; the diff changes it):** regression suites 100% (dev and
+  holdout); BUG-063, 049 and 058 stay closed without their workarounds; 13 new tries,
+  none a bypass of what the spec and LIMITATIONS say the gate covers (K6-K8 are in the
+  documented class; see the reasoning above).
+- **Correctness 8 (up from 7; the diff changes it):** each change has a test that
+  fails when it is reverted (N1, N3, N5). One edge untested: an embedded repo with no
+  `.gitmodules` (N4 survives). BUG-066: the BUG-064 fix covers the folder, not the two
+  files in it.
+- **Friction 9:** carried over from round 3. The diff makes verify run at every stop
+  in a repo with a submodule, by the maintainer's decision and written in both docs.
+  No green repo blocked in any try.
+- **Portability 8:** carried over; the diff adds one long-standing git command. CI and
+  POSIX still not run.
+- **Honesty 9 (up from 8; the diff changes it):** the fix commit's claims hold, and the
+  submodule lines in both docs now match the code. One limit found is not in
+  `docs/LIMITATIONS.md` (BUG-065).
+- **Simplicity 9 (carried over, the diff simplifies):** one regex, one `-c` and two
+  flags removed for a two-line check; nothing removable found.
+
+### Overall: PASS
+
+No Critical bug; every criterion at or above its threshold. Two Minor bugs, both
+worth fixing before the PR (BUG-066 is a crash with a red verify).
+
+### Bugs (round 4)
+
+#### BUG-065: [Minor] `core.ignoreStat`, a clean filter, or a `core.fsmonitor` hook hides a red edit to a tracked file, and LIMITATIONS does not name them
+**Where:** `docs/LIMITATIONS.md:97-106` (the list of changes git does not report); behavior from `kit/bin/stop-verify.mjs:54-55` (`status` and `diff HEAD` see the cleaned, stat-cached view).
+**Expected:** every limit found is in `docs/LIMITATIONS.md` (criteria, Honesty 10).
+**Actual:** K6: under user `core.ignoreStat = true`, `git add` sets the assume-unchanged bit, a red edit is skipped (runs 1). K7: a `core.fsmonitor` hook (here from `GIT_CONFIG_*`) that reports nothing changed makes `status` and `diff` miss the edit (runs 1). K8: with a clean filter that drops lines, status shows the same ` M app.cfg` and `git diff HEAD` is empty for green and red, so red is skipped.
+**Repro:** `node scratchpad/t11.mjs K6` (and `K7`, `K8`).
+**Fix suggestion:** add the three to the LIMITATIONS list. Cheap code options, if wanted: `-c core.fsmonitor=false` on the gate's `status` and `diff` closes K7; hashing the raw content (`hash-object --no-filters`) of each tracked path that `status` lists as changed closes K8 and the line-end case at `:104-106`. K6 has no flag fix (the bit is in the index).
+
+#### BUG-066: [Minor] A state file or log that is a folder crashes the gate after a red verify
+**Where:** `kit/bin/stop-verify.mjs:196` (`appendFileSync` of `stop-verify.log`) and `:220`, `:229`, `:234` (`writeFileSync(stateFile, ...)`), outside the `try` at `:188-194`.
+**Expected:** as round 3's BUG-064: block or say so, never a crash that ends a red turn (`docs/LIMITATIONS.md:166`).
+**Actual:** L1 (`stop-verify.log` is a folder) and L2 (`stop-verify.json` is a folder): verify runs and fails, then the gate exits 1 with `EISDIR` and no output, so the turn ends red, at every stop. The agent can make either folder; `.claude/logs/.gitignore` hides it from `git status`.
+**Repro:** `node scratchpad/t12.mjs`
+**Fix suggestion:** wrap the state and log writes so a failed write still returns the verdict (block or pass), or extend the BUG-064 message to these two paths; add a test with `stop-verify.log` as a folder and a red verify.
+
+### Proposed cases (round 4)
+
+`evals/proposed/2026-12-02-evaluator-sprint-03.jsonl`: P-evaluator-s03-16 (embedded repo
+gitlink with no `.gitmodules`, the N4 gap; passes at `40f765c`), -17 (BUG-066).
+
+### Proposed lessons (round 4)
+
+- When a fix guards one write against a bad path, guard every write to the same folder in the same change. Source: `harness/sprint-03-eval.md` BUG-066.

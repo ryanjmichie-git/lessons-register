@@ -59,3 +59,10 @@ Same setup as above, at `d34f97d`, git 2.53.0.windows.1.
   lines that the gate's diff drops (checked by hand in the J1 repo).
 - **s03-15:** "or a systemMessage" is a choice for the maintainer; a LIMITATIONS line is
   the other option, as with round 2's H3.
+
+## Round 4 (scoped, 2026-12-02)
+
+| ID | Probes | Result at 40f765c | Bug |
+| --- | --- | --- | --- |
+| P-evaluator-s03-16 | Red commit inside an embedded repo (gitlink, no `.gitmodules`), user `diff.ignoreSubmodules = all` | blocks (K4); no test in the kit covers it (mutation N4 survives) | — |
+| P-evaluator-s03-17 | `.claude/logs/stop-verify.log` is a folder, verify red | verify runs, then exit 1 (`EISDIR`), no output | BUG-066 |
