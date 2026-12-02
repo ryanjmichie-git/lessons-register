@@ -1,0 +1,152 @@
+// Tests for kit/bin/stop-verify.mjs, the Stop gate (spec 03). Each test runs the
+// real CLI against its own temp folder, under a folder name with a space (R0.3).
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const GATE = join(here, "..", "bin", "stop-verify.mjs");
+const work = mkdtempSync(join(tmpdir(), "stop verify "));
+after(() => rmSync(work, { recursive: true, force: true }));
+
+let n = 0;
+function folder() {
+  n += 1;
+  const dir = join(work, `r ${n}`);
+  mkdirSync(dir);
+  return dir;
+}
+
+function repo() {
+  const dir = folder();
+  const g = (...a) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t.invalid", ...a], { cwd: dir, encoding: "utf8" });
+  g("init", "-q", "-b", "main");
+  writeFileSync(join(dir, "README.md"), "x\n");
+  g("add", "-A");
+  g("commit", "-q", "-m", "init");
+  return { dir, g };
+}
+
+const write = (dir, name, text) => {
+  mkdirSync(dirname(join(dir, name)), { recursive: true });
+  writeFileSync(join(dir, name), text);
+};
+const config = (dir, value) => write(dir, ".lessons-register.json", typeof value === "string" ? value : JSON.stringify(value));
+// A verify script; the command that runs it is `node check.cjs`.
+const check = (dir, body) => write(dir, "check.cjs", `const fs = require("node:fs");\n${body}\n`);
+const PASS = "process.exit(0);";
+const FAIL = 'console.log("2 tests failed"); process.exit(1);';
+
+// Runs the gate as Claude Code would: JSON on stdin, CLAUDE_PROJECT_DIR set.
+function stop(dir, input = {}, env = { CLAUDE_PROJECT_DIR: dir }) {
+  const base = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CLAUDE_PROJECT_DIR|GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|NoDefaultCurrentDirectoryInExePath)$/i.test(key)));
+  const r = spawnSync(process.execPath, [GATE], {
+    cwd: work, // not this repo: a gate that ignored its input would otherwise run this repo's own verify
+    input: typeof input === "string" ? input : JSON.stringify(input),
+    encoding: "utf8",
+    env: { ...base, ...env },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout === "" ? null : JSON.parse(r.stdout);
+}
+
+// R3.1, decisions 1 to 3: which command runs, where, and when nothing runs.
+
+test("R3.1: runs `verify` from the config in the repo root; a pass prints nothing", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, 'fs.writeFileSync("ran.txt", "yes"); process.exit(0);');
+  mkdirSync(join(dir, "sub"));
+  assert.equal(stop(join(dir, "sub")), null);
+  assert.equal(readFileSync(join(dir, "ran.txt"), "utf8"), "yes", "verify runs in the repo root, not the session folder");
+});
+
+test("R3.1: with no config, runs `npm run verify` through the platform shell", () => {
+  const { dir } = repo();
+  write(dir, "package.json", JSON.stringify({ scripts: { verify: "node check.cjs" } }));
+  check(dir, 'fs.writeFileSync("ran.txt", "yes"); process.exit(0);');
+  assert.equal(stop(dir), null);
+  assert.equal(readFileSync(join(dir, "ran.txt"), "utf8"), "yes");
+});
+
+test("decision 1: without CLAUDE_PROJECT_DIR the stdin cwd is the start folder", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, FAIL);
+  assert.equal(stop(dir, { cwd: dir }, {}).decision, "block");
+});
+
+test("decision 3: no verify command means the gate is idle and says so", () => {
+  for (const pkg of [null, "{}", JSON.stringify({ scripts: { test: "x" } }), "{not json"]) {
+    const { dir } = repo();
+    if (pkg !== null) write(dir, "package.json", pkg);
+    const out = stop(dir);
+    assert.deepEqual(Object.keys(out), ["systemMessage"], String(pkg));
+    assert.match(out.systemMessage, /idle/);
+    assert.match(out.systemMessage, /"verify"/);
+  }
+});
+
+test("decision 2: a bad config runs nothing and tells the person", () => {
+  const bad = ["{not json", "[]", "null", JSON.stringify({ verify: "" }), JSON.stringify({ verify: 7 }), JSON.stringify({ verifyTimeoutSeconds: 0 }), JSON.stringify({ verifyTimeoutSeconds: "5" })];
+  for (const text of bad) {
+    const { dir } = repo();
+    config(dir, text);
+    write(dir, "package.json", JSON.stringify({ scripts: { verify: "node check.cjs" } }));
+    check(dir, 'fs.writeFileSync("ran.txt", "yes"); process.exit(1);');
+    const out = stop(dir);
+    assert.deepEqual(Object.keys(out), ["systemMessage"], text);
+    assert.match(out.systemMessage, /\.lessons-register\.json/, text);
+    assert.equal(existsSync(join(dir, "ran.txt")), false, `${text}: nothing runs`);
+  }
+});
+
+// R3.2, decision 10: what a failure prints.
+
+test("R3.2: a failure blocks with the command, the don't-weaken line and the output", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, 'console.log("from stdout"); console.error("from stderr"); process.exit(1);');
+  const out = stop(dir);
+  assert.deepEqual(Object.keys(out), ["decision", "reason"]);
+  assert.equal(out.decision, "block");
+  assert.match(out.reason, /`node check\.cjs` failed/);
+  assert.match(out.reason, /do not weaken, skip or delete the check/);
+  assert.match(out.reason, /from stdout/);
+  assert.match(out.reason, /from stderr/);
+});
+
+test("R3.2: the reason carries only the last 4,000 characters of output", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, 'process.stdout.write("a".repeat(10000) + "END"); process.exit(1);');
+  const { reason } = stop(dir);
+  const output = reason.slice(reason.indexOf("\n\n") + 2);
+  assert.ok(output.endsWith("END"));
+  assert.ok(output.length <= 4000, `${output.length} characters`);
+});
+
+test("decision 10: input that is not JSON still runs the gate", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, FAIL);
+  assert.equal(stop(dir, "not json").decision, "block");
+  assert.equal(stop(dir, "").decision, "block");
+});
+
+test("decision 4: on Windows a git.exe or node.exe in the repo is not run", { skip: process.platform !== "win32" && "Windows only" }, () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, PASS);
+  for (const exe of ["git.exe", "node.exe"]) copyFileSync(process.execPath, join(dir, exe));
+  // A planted git.exe (a copy of node) would run the script named after git's first argument.
+  for (const name of ["rev-parse", "status", "diff", "ls-files", "hash-object"]) write(dir, name, 'require("node:fs").writeFileSync("planted.txt", "ran");\n');
+  // A planted node.exe would run check.cjs too; make that visible.
+  check(dir, 'if (process.execPath.toLowerCase().startsWith(process.cwd().toLowerCase())) fs.writeFileSync("planted.txt", "node"); process.exit(0);');
+  assert.equal(stop(dir), null);
+  assert.equal(existsSync(join(dir, "planted.txt")), false);
+});
