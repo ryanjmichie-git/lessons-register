@@ -8,6 +8,9 @@
 // - On failure it blocks the stop and hands Claude the tail of the output.
 // - If HEAD and the working tree are as they were at the last pass, it skips the run.
 // - State and one log line per run go to .claude/logs/, a folder that ignores itself.
+// - It never loops: after 3 identical failures in a row (numbers ignored), or after
+//   8 blocks in one turn, it lets the turn end with a message that the repo is red.
+//   Claude Code's own cap of 8 resets whenever Claude calls a tool.
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -18,6 +21,8 @@ import { fileURLToPath } from "node:url";
 const CONFIG = ".lessons-register.json";
 const TAIL_CHARS = 4000;
 const DEFAULT_TIMEOUT_SECONDS = 300;
+const MAX_IDENTICAL = 3;
+const MAX_BLOCKS_PER_TURN = 8;
 
 const gitEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/i.test(key)));
 
@@ -99,17 +104,25 @@ function npmVerify(root) {
 }
 
 // Runs the command through the platform shell; stdout and stderr in arrival order.
+// `shape` is the tail with every run of digits (timings, line numbers, PIDs) made
+// one "#" as it arrives, so the same failure gives the same shape however long the
+// numbers are, even when the output is longer than the tail.
 function run(command, cwd) {
   return new Promise((resolve) => {
     const child = spawn(command, { cwd, shell: true, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let output = "";
+    let shape = "";
     const add = (chunk) => {
       output = (output + chunk).slice(-TAIL_CHARS);
+      shape = (shape + chunk).replace(/[\d#]*\d[\d#]*/g, "#").slice(-TAIL_CHARS);
     };
     child.stdout.setEncoding("utf8").on("data", add);
     child.stderr.setEncoding("utf8").on("data", add);
-    child.on("error", (error) => resolve({ code: null, output: `${output}\n${error.message}`.slice(-TAIL_CHARS) }));
-    child.on("close", (code) => resolve({ code, output }));
+    child.on("error", (error) => {
+      add(`\n${error.message}`);
+      resolve({ code: null, output, shape });
+    });
+    child.on("close", (code) => resolve({ code, output, shape }));
   });
 }
 
@@ -134,7 +147,8 @@ async function gate(start, active) {
   }
   const seconds = config.timeout ?? DEFAULT_TIMEOUT_SECONDS;
   const key = fingerprint(root, command, seconds);
-  if (key !== null && key === loadState(stateFile).passKey) {
+  const state = loadState(stateFile);
+  if (key !== null && key === state.passKey) {
     log("skip: unchanged since the last pass");
     return null;
   }
@@ -147,8 +161,17 @@ async function gate(start, active) {
     log(`pass in ${took}`);
     return null;
   }
-  writeFileSync(stateFile, JSON.stringify({}));
-  log(`fail in ${took}: block`);
+  const failHash = sha256(r.shape);
+  const identical = state.failHash === failHash ? state.identical + 1 : 1;
+  const blocks = active ? state.blocks ?? 0 : 0;
+  if (identical >= MAX_IDENTICAL || blocks >= MAX_BLOCKS_PER_TURN) {
+    writeFileSync(stateFile, JSON.stringify({ failHash, identical, blocks: 0 }));
+    log(`fail in ${took}: let go (${identical} identical, ${blocks} blocks this turn)`);
+    const why = identical >= MAX_IDENTICAL ? `failed ${identical} times in a row with the same output` : `still fails after ${blocks} tries this turn`;
+    return { systemMessage: `Stop gate: \`${command}\` ${why}. The repo is red; fix it next turn.` };
+  }
+  writeFileSync(stateFile, JSON.stringify({ failHash, identical, blocks: blocks + 1 }));
+  log(`fail in ${took}: block (${identical} identical, block ${blocks + 1} this turn)`);
   return {
     decision: "block",
     reason: `\`${command}\` failed. Fix the cause before you finish; do not weaken, skip or delete the check.\n\n${r.output.trim()}`,

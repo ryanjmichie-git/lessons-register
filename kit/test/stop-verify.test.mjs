@@ -226,3 +226,67 @@ test("decision 7: state the gate cannot read counts as empty", () => {
   assert.equal(stop(dir), null);
   assert.equal(runs(dir), 2);
 });
+
+// R3.4, decisions 8 and 9: the gate never loops.
+
+const active = { stop_hook_active: true };
+function letGo(out) {
+  assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"], "decision 10: no decision next to the message");
+  return out.systemMessage;
+}
+
+test("R3.4: three identical failures end the turn with a systemMessage, even when numbers differ", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, 'console.log("1 test failed in " + Date.now() + " ms, pid " + process.pid); process.exit(1);');
+  assert.equal(stop(dir).decision, "block");
+  assert.equal(stop(dir, active).decision, "block");
+  const message = letGo(stop(dir, active));
+  assert.match(message, /3 times in a row/);
+  assert.match(message, /red/);
+  assert.match(logLines(dir).at(-1), /let go/);
+  assert.match(letGo(stop(dir)), /4 times in a row/, "the count carries over to the next turn");
+});
+
+test("decision 8: identical failures match when long output moves the 4,000-character cut", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, 'for (let i = 0; i < 300; i++) console.log("test " + i + " ok (" + Math.floor(Math.random() * 10 ** (1 + (i % 5))) + " ms)"); process.exit(1);');
+  stop(dir);
+  stop(dir, active);
+  letGo(stop(dir, active));
+});
+
+test("decision 8: a different failure, or a pass, starts the count again", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  const say = (text) => check(dir, `console.log(${JSON.stringify(text)}); process.exit(1);`);
+  say("alpha broke");
+  stop(dir);
+  stop(dir, active);
+  say("beta broke");
+  assert.equal(stop(dir, active).decision, "block");
+  assert.equal(stop(dir, active).decision, "block");
+  letGo(stop(dir, active));
+  check(dir, PASS);
+  assert.equal(stop(dir), null);
+  say("beta broke");
+  assert.equal(stop(dir).decision, "block");
+  assert.equal(stop(dir, active).decision, "block");
+  letGo(stop(dir, active));
+});
+
+test("decision 9: at most 8 blocks in one chain; stop_hook_active false starts a new chain", () => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, 'console.log("broke at " + Math.random().toString(36).slice(2)); process.exit(1);');
+  // A turn that ends after 3 blocks without a let-go (the person pressed Esc: no Stop).
+  assert.equal(stop(dir).decision, "block");
+  assert.equal(stop(dir, active).decision, "block");
+  assert.equal(stop(dir, active).decision, "block");
+  // The next turn gets its own 8.
+  assert.equal(stop(dir).decision, "block");
+  for (let i = 2; i <= 8; i++) assert.equal(stop(dir, active).decision, "block", `block ${i}`);
+  assert.match(letGo(stop(dir, active)), /8 tries/);
+  assert.equal(stop(dir).decision, "block", "a new turn blocks again");
+});
