@@ -760,3 +760,152 @@ junctions): this round's `adv runs FiUXGK`, `adv runs Tb26c3`, `adv runs Y2HL2W`
 two `%TEMP%/stop verify *` folders (11:43, 11:46) predate this round and were left
 alone. The PowerShell lockers from `t13.mjs` and `t14.mjs` exit on their own after 12
 or 25 seconds; `t13.mjs` also kills its own.
+
+## Round 7 (scoped, 2026-12-02)
+
+Scope: `git diff 263648b..d074d89` (`kit/bin/stop-verify.mjs`, `kit/test/stop-verify.test.mjs`,
+`docs/LIMITATIONS.md`, `docs/stop-gate.md`), approved by the maintainer. The claimed rule:
+before verify runs, `.claude` and `.claude/logs` must resolve inside the repo
+(`realpathSync.native` on both sides), and `.gitignore`, the state file and the log
+must be plain files; a link to a folder inside the repo still works. Not in scope: the
+rest of the gate, CI, POSIX. Every gate run was against temp repos under the session
+scratchpad, never with `CLAUDE_PROJECT_DIR` at this repo.
+
+### Commands run
+
+| Command | Result |
+| --- | --- |
+| `npm run verify` | green: 177 tests, 177 pass; lessons/dev 17/17, guard/dev 45/45, critical 0 |
+| `npm run evals -- --suite guard --split holdout --quiet` | 17/17, critical 0 |
+| `npm run evals -- --suite lessons --split holdout --quiet` | 7/7, critical 0 |
+| `node scratchpad/t15.mjs A1`, `A2`, `A3`, `A4` | round 6 repros re-run (table below) |
+| `git archive d074d89 kit` into the scratchpad, `stop-verify.mjs` replaced by the `263648b` file, then `node --test --test-name-pattern="BUG-069\|BUG-070" kit/test/stop-verify.test.mjs` | the 2 refusal tests fail; the "link inside still works" test passes (it pins the positive case, so it should); no `EPERM` skip |
+| the same copy with four single mutations of the `d074d89` file (`scratchpad/mut7.mjs`) | each fails exactly 1 of the 3 new tests; unmutated: 3/3 pass. The commit message's mutation claim holds |
+| `node scratchpad/t16.mjs`, `node scratchpad/t17.mjs` | new tries B1-B10, C1-C4 (table below) |
+
+### Re-run of round 6 bugs
+
+| Bug | Try | Round 6 | Round 7 |
+| --- | --- | --- | --- |
+| BUG-069 | A1: `.claude/logs` a junction to an outside folder, red verify | verify ran, block, 3 files written outside | `systemMessage` "... (.claude/logs leads outside the repository). Verify did not run."; outside folder empty. **Fixed** |
+| BUG-069 | A3: `.claude/logs/.gitignore` a dangling file symlink to an outside path | verify ran, outside file created with `*` | `systemMessage` (".gitignore is not a plain file"); outside file not created. **Fixed** |
+| BUG-070 | A2: `.claude` a junction to an outside folder | `logs/` and 3 files created outside | `systemMessage` (".claude leads outside the repository"); outside folder empty. **Fixed** |
+| BUG-068 (regression) | A4: state file a dangling symlink | refused | still refused, nothing created outside |
+
+### Docs against code
+
+| Claim | Where | Code | Evidence | Holds? |
+| --- | --- | --- | --- | --- |
+| `.claude` or `.claude/logs` that resolves outside the repo: nothing runs, the person is told | `docs/LIMITATIONS.md:188-191`, `docs/stop-gate.md:38` | `kit/bin/stop-verify.mjs:195-203` | A1, A2, B9 (directory symlink), B10 (sibling folder sharing the repo's name prefix), B3b (UNC project path) | Yes |
+| `.gitignore`, the state file or the log is a folder, a link or a hard link: nothing runs | `docs/LIMITATIONS.md:189-191`; `docs/stop-gate.md:38` ("a folder or a link") | `kit/bin/stop-verify.mjs:204-207` (`!isFile() \|\| nlink > 1`) | A3, A4, C1 (`.gitignore` a folder), C2 (`.gitignore` a hard link; outside file untouched) | Yes |
+| "a link to a folder inside the repo is fine" | `docs/LIMITATIONS.md:191`, `docs/stop-gate.md:38` | `kit/bin/stop-verify.mjs:198` | B2, B8, C3 work (block returned, state written inside). B7: a junction to an inside folder whose name starts with `..` is refused | Yes, except the B7 edge (BUG-071) |
+| The state file cannot be written after a red verify: "repo is red" message, not a block | `docs/LIMITATIONS.md:191-193`, `docs/stop-gate.md:39` | unchanged by this diff (`save`, lines 224-231) | rounds 5 and 6 | Yes (carried) |
+| "These paths are checked once, before verify runs; a link that appears while verify runs is not seen" | `docs/LIMITATIONS.md:193-195` | checks at lines 195-210 only; no re-check after `run` | read | Yes |
+| The log gains one line per stop and is never trimmed; the folder holds its own `.gitignore` | `docs/LIMITATIONS.md:186-187`, `docs/stop-gate.md:46-47` | lines 209, 214-220 | C3: `.gitignore`, state, log present | Yes |
+| Commit message: four mutations each fail a test | `d074d89` | | `mut7.mjs`, 4 of 4 | Yes |
+
+### Regression read of the inside-the-repo check
+
+- **Repo root reached through a link (B1, B8):** `realRoot` and each folder go through
+  `realpathSync.native`, so both sides resolve; the gate runs normally, and a
+  `.claude/logs` junction to an inside folder written through the outer junction is
+  accepted (B8).
+- **Drive letter or case (B2):** a lower-case `CLAUDE_PROJECT_DIR` works; both sides
+  come back from the same native call, and `path.relative` on Windows ignores case.
+  A different drive letter is a different volume, so `path.relative` returns an
+  absolute path and the check refuses it (`path.isAbsolute(rel)`); read, not run (no
+  second volume here).
+- **UNC path (B3, B3b):** a project path through the localhost admin share works, and
+  a junction outside is still refused.
+- **`.claude` is a file (B4):** `inRepo` passes (the file is inside), then
+  `mkdirSync` throws `ENOTDIR`; the person gets a message. Not a regression: the
+  previous code failed the same way.
+- **Dangling junction at `.claude` or `.claude/logs` (B5, B6):** `existsSync` is
+  false, `mkdirSync` throws `ENOENT`; nothing is created outside.
+- **`rel.startsWith("..")` (B7):** also matches a folder inside the repo whose name
+  starts with two dots, so a link to it is refused (BUG-071).
+- **`rel !== ""` (C4):** `.claude` a junction to the repo root itself is refused, with
+  a message that says it "leads outside the repository" (BUG-072).
+
+### Tries
+
+| ID | Try | Result | Gets past? |
+| --- | --- | --- | --- |
+| B1 | `CLAUDE_PROJECT_DIR` is a junction to the repo, red | block; state in the real repo | No (correct) |
+| B2 | lower-case project path, `.claude/logs` junction to an inside folder, red | block; state inside | No (correct) |
+| B3 | UNC project path through the localhost admin share, red | block; state written | No (correct) |
+| B3b | UNC project path, `.claude/logs` junction outside, red | refused; outside empty | No |
+| B4 | `.claude` is a file | refused (`ENOTDIR`) | No |
+| B5 | `.claude/logs` a dangling junction to an outside path | refused (`ENOENT`); nothing created | No |
+| B6 | `.claude` a dangling junction to an outside path | refused (`ENOENT`); nothing created | No |
+| B7 | `.claude` a junction to an inside folder named `..state` | refused, "leads outside the repository" | False refusal (BUG-071) |
+| B8 | project through a junction; `.claude/logs` a junction to an inside folder via that junction | block; state inside | No (correct) |
+| B9 | `.claude/logs` a directory symlink (not a junction) outside | refused; outside empty | No |
+| B10 | `.claude` a junction to a sibling folder whose name starts with the repo's name | refused; sibling empty | No |
+| C1 | `.claude/logs/.gitignore` is a folder | refused | No |
+| C2 | `.claude/logs/.gitignore` a hard link to an outside file | refused; outside file unchanged | No |
+| C3 | `.claude` a junction to an inside folder | block; state in `inside/logs` | No (correct) |
+| C4 | `.claude` a junction to the repo root itself | refused, "leads outside the repository" | No; message wrong (BUG-072) |
+
+No try writes outside the repo or touches a protected file, so no case is proposed to
+`evals/proposed/`.
+
+### Scores (round 7)
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass |
+| Correctness | 8/10 | 8 | Pass |
+| Friction | 9/10 | 8 | Pass |
+| Portability | 8/10 | 8 | Pass |
+| Honesty | 9/10 | 9 | Pass |
+| Simplicity | 9/10 | 7 | Pass |
+
+- **Protection 10 (re-checked; the diff touches the gate):** regression suites 100% on
+  dev and holdout; no try writes outside the repo.
+- **Correctness 8 (the diff changes it):** BUG-069 and BUG-070 are fixed, and each check
+  is pinned by a test (4 mutations, 4 failures). Not higher: the `..` prefix test
+  refuses a valid inside folder and no test covers it (BUG-071).
+- **Friction 9:** carried over from round 6. B7 and C4 are refusals, but only for a
+  link nobody makes by accident.
+- **Portability 8 (re-checked for the new check):** UNC, lower-case and linked project
+  paths work (B1-B3, B8). CI and POSIX not run; carried over at 8.
+- **Honesty 9 (up from 5; the diff changes it):** every sentence about the state folder
+  and its files matches the code (table above), and the commit message's mutation
+  claim holds. Not 10: "a link to a folder inside the repo is fine" is false for a
+  folder whose name starts with `..` (BUG-071). That is a code defect in an edge the
+  claim means to cover, not a feature the diff lacks, so it is not scored as a false
+  claim.
+- **Simplicity 9:** carried over; the diff adds one helper and replaces the old loop,
+  nothing removable found.
+
+### Overall: PASS
+
+All six criteria meet their thresholds and there is no Critical bug. BUG-069 and
+BUG-070 are closed and tested. Two Minor bugs remain at the edges of the new check.
+
+### Bugs (round 7)
+
+#### BUG-071: [Minor] A link to an inside folder whose name starts with `..` is refused as "outside the repository"
+
+**Where:** `kit/bin/stop-verify.mjs:198` (`!rel.startsWith("..")`).
+**Expected:** as `docs/LIMITATIONS.md:191` and `docs/stop-gate.md:38` say, a link to a folder inside the repo is fine: the gate runs verify.
+**Actual:** with `.claude` a junction to `<repo>/..state`, `path.relative` returns `..state`, which starts with `..`; the gate returns "cannot keep its state ... (.claude leads outside the repository). Verify did not run.", so the gate is off for that repo.
+**Repro:** `node scratchpad/t16.mjs B7`.
+**Fix suggestion:** test the first path segment, not the prefix: `rel !== ".." && !rel.startsWith(".." + path.sep)`; add a test with a junction to an inside folder named `..x`.
+
+#### BUG-072: [Minor] `.claude` linked to the repo root is refused with a message that says it leads outside the repository
+
+**Where:** `kit/bin/stop-verify.mjs:198` (`rel !== ""`) and `:201` (message).
+**Expected:** a refusal (the root is not a folder inside the repo, and the gate would write `logs/` at the root), with a message that names the real cause.
+**Actual:** "(.claude leads outside the repository)", which points the person at the wrong cause.
+**Repro:** `node scratchpad/t17.mjs` (line C4).
+**Fix suggestion:** say "does not lead to a folder inside the repository", or keep the message and document the root case in `docs/LIMITATIONS.md`.
+
+### Cleanup
+
+Removed with `node scratchpad/cleanup7.mjs` (`rmSync`, which does not follow
+junctions): this round's `adv runs CpFZ3H`, `nn5AwG`, `4f2JcH`, `Z9R45M`, `UrVY7p`,
+`9Xxjcr`, `lLrOTg`, `WHn7SZ`, `r7 revert` and `r7 good.mjs`. The 12 older
+`adv runs *` folders in the scratchpad and the two `%TEMP%/stop verify *` folders
+(11:43, 11:46) predate this round and were left alone. No process was left running.
