@@ -26,7 +26,7 @@ whatever can add a lesson can change behavior for everyone who pulls.
 
 | ID | User | Needs |
 | --- | --- | --- |
-| U1 | Solo builder, Windows first, uses Claude Code and Cursor. Some instruction files live in repos, some in folders without git (a workspace, the user profile). Writes specs; keeps an honest limitations doc. | Protection in every folder, setup in minutes, no dependencies. |
+| U1 | Solo builder, Windows first, uses Claude Code and Cursor (renamed the Grok Build desktop app on 30 Nov 2026). Some instruction files live in repos, some in folders without git (a workspace, the user profile). Writes specs; keeps an honest limitations doc. | Protection in every folder, setup in minutes, no dependencies. |
 | U2 | Small team sharing a repo. | Mistakes become shared lessons that a person reviews; every teammate gets them on the next pull. |
 | U3 | Lead or reviewer. | Approves lessons by pull request; CI catches what local hooks miss, including agents that run in the cloud. |
 
@@ -57,7 +57,9 @@ folder without git. The kit does not do recovery; the docs say where to get it.
 
 ## Non-goals (v1)
 
-Parsing shell commands (layers 2 and 3 cover shell writes in a repo). Grok support.
+Parsing shell commands (layers 2 and 3 cover shell writes in a repo). Grok support: grok.com chat and the Grok Build terminal app.
+The Grok Build desktop app is Cursor renamed, and the specs cover it as Cursor
+(`docs/research/cursor-grok-build.md`).
 Role- or path-scoped lessons. Per-lesson metadata. Measuring whether lessons help
 (the paired-replay experiment is a later project). A GUI. Any dependency.
 

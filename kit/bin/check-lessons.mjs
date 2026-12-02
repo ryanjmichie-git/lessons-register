@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Lesson check. Fails when the lessons register, one of its copies or the config
 // changes off a lesson/* branch (committed or not), when a lesson has no source a
-// teammate can open, or when the register holds more than 40 lessons.
+// teammate can open, when the register holds more than 40 lessons, or when a copy, or
+// the team-lessons block in the root AGENTS.md, does not match the register.
 //
 // Usage: node check-lessons.mjs [root]
 // Exit 0 when clean, 1 on any problem, one problem per line.
@@ -10,9 +11,16 @@
 import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, posix, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
+const SELF = fileURLToPath(import.meta.url);
 const CONFIG = ".lessons-register.json";
+// Each file at the top folder that a tool reads as AGENTS.md carries the lessons block:
+// Codex reads AGENTS.override.md in place of AGENTS.md in the same folder.
+const AGENTS = { "AGENTS.md": "Cursor and Codex, which read it", "AGENTS.override.md": "Codex, which reads it in place of AGENTS.md" };
+const BLOCK_START = "<!-- team-lessons:start";
+const BLOCK_END = "<!-- team-lessons:end -->";
 const CAP = 40;
 const LESSON = /^\s*[-*] /;
 const SOURCE = "Source:";
@@ -31,7 +39,7 @@ function read(root, file, encoding = "utf8") {
   }
 }
 
-function loadConfig(root) {
+export function loadConfig(root) {
   const config = { lessonsPath: "lessons/team-lessons.md", copies: [], baseBranch: "main" };
   const json = read(root, CONFIG);
   if (json === null) return config;
@@ -62,8 +70,9 @@ function loadConfig(root) {
 
 // Where the disk ignores case or knows a file by a short 8.3 name, git does not: a
 // configured name must be the file's own. Each part is looked up in its folder's listing.
-function checkSpelling(root, files) {
-  return files
+// Sync runs this first too. It checks only names whose file exists.
+export function misspelled(root, config) {
+  return [CONFIG, config.lessonsPath, ...config.copies]
     .filter((file) => existsSync(join(root, file)))
     .flatMap((file) => {
       const parts = file.split("/");
@@ -93,6 +102,79 @@ function checkRegister(bytes, path) {
     problems.push(`${path}: ${count} lessons; the cap is ${CAP}. Merge lessons, or turn ones that recur into checks.`);
   }
   return { problems, count };
+}
+
+// Cursor and Codex read AGENTS.md and cannot include another file, so the root
+// AGENTS.md carries the register's text in a marked block. Files are compared as
+// bytes (latin1 strings); line endings do not count.
+const lf = (text) => text.replaceAll("\r\n", "\n");
+
+export function lessonsBlock(lessonsPath, register) {
+  const start = Buffer.from(`${BLOCK_START} (generated from ${lessonsPath} by sync-lessons.mjs; edit that file) -->`).toString("latin1");
+  const body = register === "" || register.endsWith("\n") ? register : `${register}\n`;
+  return `${start}\n${body}${BLOCK_END}`;
+}
+
+// Where the block sits in text: null when there is none, "broken" when its markers are.
+function findBlock(text) {
+  const count = (marker) => text.split(marker).length - 1;
+  const from = text.indexOf(BLOCK_START);
+  const end = text.indexOf(BLOCK_END);
+  if (from === -1 && end === -1) return null;
+  if (count(BLOCK_START) !== 1 || count(BLOCK_END) !== 1 || end < from) return "broken";
+  return { from, to: end + BLOCK_END.length };
+}
+
+function syncCommand(root) {
+  const sync = join(dirname(SELF), "sync-lessons.mjs");
+  const rel = relative(root, sync);
+  const shown = rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? sync : rel.replaceAll("\\", "/");
+  return `From the repository's top folder, run: node ${/\s/.test(shown) ? `"${shown}"` : shown}`;
+}
+
+// The entry for one AGENTS file, or null when its block matches.
+function blockEntry(name, agents, block, lessonsPath, run) {
+  const at = findBlock(agents);
+  if (at === "broken") {
+    const problem = `${name}: the team-lessons block markers are broken. Keep one "${BLOCK_START} ... -->" line and one "${BLOCK_END}" line after it, or delete both and the text between them. ${run}`;
+    return { file: name, problem };
+  }
+  if (at === null) {
+    const gap = agents === "" ? "" : agents.endsWith("\n") ? "\n" : "\n\n";
+    const problem = `${name}: has no team-lessons block, so ${lessonsPath} does not reach ${AGENTS[name]}. ${run}`;
+    return { file: name, text: `${agents}${gap}${block}\n`, problem };
+  }
+  if (lf(agents.slice(at.from, at.to)) === lf(block)) return null;
+  const problem = `${name}: its team-lessons block differs from ${lessonsPath}. Change lessons in the register, on a lesson/* branch, never in the block. ${run}`;
+  return { file: name, text: agents.slice(0, at.from) + block + agents.slice(at.to), problem };
+}
+
+// What sync-lessons.mjs would write: each copy and each AGENTS file at the top folder
+// that does not match the register, with its new text, or no text when sync cannot fix it.
+export function syncPlan(root, config) {
+  const register = read(root, config.lessonsPath, "latin1");
+  if (register === null) return [];
+  const run = syncCommand(root);
+  const plan = config.copies
+    .filter((file) => {
+      const copy = read(root, file, "latin1");
+      return copy === null || lf(copy) !== lf(register);
+    })
+    .map((file) => ({ file, text: register, problem: `${file}: does not match ${config.lessonsPath}, and a copy must. ${run}` }));
+  // A configured copy is a whole-file copy, by any spelling the disk may match.
+  const targets = Object.keys(AGENTS)
+    .filter((name) => !config.copies.some((file) => fold(file) === fold(name)))
+    .map((name) => [name, read(root, name, "latin1")])
+    .filter(([, agents]) => agents !== null);
+  if (targets.length === 0) return plan;
+  // A marker inside the register would end the block early, and no sync could fix it.
+  const line = register.split(/\r\n|\r|\n/).findIndex((text) => text.includes(BLOCK_START) || text.includes(BLOCK_END));
+  if (line !== -1) {
+    const problem = `${config.lessonsPath}:${line + 1}: this line holds the text that marks the lessons block in ${targets[0][0]}, so the block cannot be told apart. Reword the line.`;
+    return [...plan, { file: config.lessonsPath, problem }];
+  }
+  const block = lessonsBlock(config.lessonsPath, register);
+  return [...plan, ...targets.map(([name, agents]) => blockEntry(name, agents, block, config.lessonsPath, run)).filter(Boolean)];
 }
 
 // Replace refs could swap the contents git reports, so they are switched off. git finds
@@ -199,10 +281,11 @@ function run(root, env) {
       return { problems: [`check-lessons: ${root} is a subfolder of its git repository. Run the check at the repository's top folder.`] };
     }
     const config = loadConfig(root);
-    const spelling = checkSpelling(root, [CONFIG, config.lessonsPath, ...config.copies]);
+    const spelling = misspelled(root, config);
     if (spelling.length > 0) return { problems: spelling };
     const bytes = read(root, config.lessonsPath, null);
     const { problems, count } = bytes === null ? { problems: [], count: 0 } : checkRegister(bytes, config.lessonsPath);
+    problems.push(...syncPlan(root, config).map((entry) => entry.problem));
     problems.push(...checkBranch(root, config, env));
     return { problems, config, count };
   } catch (error) {
@@ -210,7 +293,11 @@ function run(root, env) {
   }
 }
 
-const { problems, config, count } = run(resolve(process.argv[2] ?? "."), process.env);
-for (const problem of problems) console.log(problem);
-if (problems.length === 0) console.log(`check-lessons: ok (${config.lessonsPath}, ${count} lessons)`);
-process.exitCode = problems.length === 0 ? 0 : 1;
+function main() {
+  const { problems, config, count } = run(resolve(process.argv[2] ?? "."), process.env);
+  for (const problem of problems) console.log(problem);
+  if (problems.length === 0) console.log(`check-lessons: ok (${config.lessonsPath}, ${count} lessons)`);
+  process.exitCode = problems.length === 0 ? 0 : 1;
+}
+
+if (import.meta.main ?? (process.argv[1] && realpathSync(process.argv[1]) === SELF)) main();

@@ -1,5 +1,6 @@
 // Tests for the dev-only hook in scripts/dev/ (the PreToolUse harness guard) and
-// for this repo's hook settings, which run the kit guard and the kit Stop gate.
+// for this repo's hook settings, which run the kit guard and the kit Stop gate, and its
+// copy of the kit's propose-lesson skill.
 // Each hook test builds its own temp repo.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -81,4 +82,9 @@ test("AC-03.3: this repo's settings run the kit Stop gate, and only it", () => {
   const settings = JSON.parse(readFileSync(join(here, "..", ".claude", "settings.json"), "utf8"));
   const commands = settings.hooks.Stop.flatMap((entry) => entry.hooks).map((h) => [h.command, ...(h.args ?? [])].join(" "));
   assert.deepEqual(commands, ["node ${CLAUDE_PROJECT_DIR}/kit/bin/stop-verify.mjs"]);
+});
+
+test("sprint 04: this repo's propose-lesson skill is the kit template, byte for byte", () => {
+  const skill = (...parts) => readFileSync(join(here, "..", ...parts, "skills", "propose-lesson", "SKILL.md"));
+  assert.deepEqual(skill(".claude"), skill("kit", "templates", "claude"));
 });

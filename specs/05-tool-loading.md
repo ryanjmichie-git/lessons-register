@@ -26,8 +26,8 @@ Codex, and ports the propose-lesson skill.
   base branch; add the line; run verify; commit; **ask before push or pull request**;
   switch back. In a folder without git: show the line and let the guard's prompt be
   the approval.
-- **R5.4** Give Cursor a way to run the same steps (a rule or a command, whichever
-  Cursor documents).
+- **R5.4** Give Cursor a way to run the same steps (a rule, a command or a skill
+  folder, whichever Cursor documents).
 - **R5.5** Templates for the CLAUDE.md import line and the AGENTS.md section live in
   `kit/templates/`.
 

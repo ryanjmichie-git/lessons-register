@@ -39,3 +39,14 @@ Requirements: Node 24 and git. No packages to install.
 npm run verify     # harness check, tests, graduated eval suites
 npm run evals      # all eval suites (exit 3 until the kit exists)
 ```
+
+## Manual checks
+
+A person runs each once on a real machine and records the date in `HANDOFF.md`.
+
+- **The propose-lesson skill (AC-05.5).** In a repo with the skill at
+  `.claude/skills/propose-lesson/` and a clean working tree, start a fresh Claude Code
+  session and say "make that a team lesson: <a rule>, source <a URL>". Expect the
+  skill to run: it shows the line, creates `lesson/<slug>` from the base branch, adds
+  the line, runs verify, commits, asks before any push or pull request, and switches
+  back to the branch you started on.
