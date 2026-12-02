@@ -184,3 +184,26 @@ test("BUG-076: copies [\"agents.md\"]: one sync leaves the check green, and a se
   assert.equal(c.code, 0, c.out);
   assert.match(sync(dir).out, /nothing to change/);
 });
+
+// Sprint 04 evaluation, round 2: a configured name that is not the file's own.
+
+test("BUG-080: a copy named by an 8.3 short name: sync writes nothing and names the file's own name", { skip: process.platform !== "win32" && "Windows only" }, (t) => {
+  const dir = setup(t, { "AGENTS.override.md": "# Override\n" });
+  const listing = spawnSync("cmd", ["/d", "/c", "dir", "/x"], { cwd: dir, encoding: "utf8" }).stdout;
+  const short = listing.match(/\s(\S+~\d\S*)\s+AGENTS\.override\.md\s*$/im)?.[1];
+  if (!short) return t.skip("this disk makes no 8.3 names");
+  writeFileSync(join(dir, ".lessons-register.json"), JSON.stringify({ copies: [short] }));
+  const r = sync(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, new RegExp(`^${short.replace(".", "\.")}: the file on disk is named AGENTS\.override\.md`, "m"));
+  assert.equal(text(dir, "AGENTS.override.md"), "# Override\n");
+});
+
+test("BUG-080: on a disk that ignores case, a configured name in other case: sync writes nothing", (t) => {
+  const dir = setup(t, { "docs/copy.md": "stale\n", ".lessons-register.json": JSON.stringify({ copies: ["DOCS/Copy.md"] }) });
+  if (!existsSync(join(dir, "DOCS", "Copy.md"))) return t.skip("this disk tells case apart");
+  const r = sync(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^DOCS\/Copy\.md: the file on disk is named docs\/copy\.md/m);
+  assert.equal(text(dir, "docs/copy.md"), "stale\n");
+});

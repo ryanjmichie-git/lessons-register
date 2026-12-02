@@ -115,8 +115,9 @@ Loading the lessons (`kit/bin/sync-lessons.mjs`, the AGENTS.md block, the skill)
 
 - **Only the top folder's AGENTS.md and AGENTS.override.md carry the block.** Codex
   reads `AGENTS.override.md` in place of AGENTS.md (`docs/research/tool-loading.md`
-  Q8), so a root override needs the block too. Cursor and Codex also read these files
-  in subfolders; sync does not write them and the check does not compare them.
+  Q8), so a root override needs the block too. Cursor and Codex also read AGENTS.md in
+  subfolders, and Codex the override there too; sync does not write those and the
+  check does not compare them.
 - **A repo with no AGENTS.md is not checked for the block,** and sync does not create
   one: Cursor and Codex then do not see the lessons. Deleting the whole AGENTS.md
   passes the check. The edit tools cannot delete a file, and a shell `rm` goes past
@@ -162,7 +163,8 @@ Lesson check:
   the ok line shows `0 lessons`, and no copy or AGENTS.md block is compared. A
   `copies` path that names no file fails: that copy does not match the register.
 - **Path case and short names.** On Windows, a configured path whose case differs
-  from the file's name, or an 8.3 short name such as `TEAM-L~1.MD`, is reported.
+  from the file's name, or an 8.3 short name such as `TEAM-L~1.MD`, is reported, and
+  sync writes nothing until the name is the file's own.
   On Linux it names a different file, so the check finds no register and prints
   `0 lessons` in its ok line. A variant of a protected name
   (`Lessons/Team-Lessons.md` beside `lessons/team-lessons.md`, or `docs/équipe.md`
@@ -234,7 +236,7 @@ Loading the lessons:
   Q6, Q8; ADR 0007). Codex stops adding AGENTS.md files at 32 KiB in all
   (`project_doc_max_bytes`, Q8). 40 lessons fit easily, but a long AGENTS.md plus the
   block can cross the limit; the docs do not say whether Codex then cuts the file or
-  leaves it out.
+  leaves it out. The lesson check does not measure the size, so it stays green.
 - **Claude Code reads AGENTS.md only when there is no CLAUDE.md** (Q2), so it needs the
   import. With the "Project instructions" setting at `claude-md-and-agents-md`, or a
   CLAUDE.md that imports AGENTS.md as well as the register, the lessons load twice.

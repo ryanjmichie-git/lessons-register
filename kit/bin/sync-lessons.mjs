@@ -8,7 +8,7 @@
 
 import { existsSync, lstatSync, mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { loadConfig, syncPlan } from "./check-lessons.mjs";
+import { loadConfig, misspelled, syncPlan } from "./check-lessons.mjs";
 
 // Nothing sync writes may lead outside the repository: a file that exists must be a
 // plain file there (a link to one is fine), and a new file's folder must be there.
@@ -30,6 +30,8 @@ function checkTarget(realRoot, root, file) {
 
 function main(root) {
   const config = loadConfig(root);
+  const spelling = misspelled(root, config);
+  if (spelling.length > 0) throw new Error([...spelling, "sync-lessons: nothing was written."].join("\n"));
   if (!existsSync(join(root, config.lessonsPath))) {
     throw new Error(`sync-lessons: ${config.lessonsPath} not found in ${root}. Run it at the repository's top folder.`);
   }

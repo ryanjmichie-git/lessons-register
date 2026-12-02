@@ -70,8 +70,9 @@ export function loadConfig(root) {
 
 // Where the disk ignores case or knows a file by a short 8.3 name, git does not: a
 // configured name must be the file's own. Each part is looked up in its folder's listing.
-function checkSpelling(root, files) {
-  return files
+// Sync runs this first too, so it never writes one file under two names.
+export function misspelled(root, config) {
+  return [CONFIG, config.lessonsPath, ...config.copies]
     .filter((file) => existsSync(join(root, file)))
     .flatMap((file) => {
       const parts = file.split("/");
@@ -280,7 +281,7 @@ function run(root, env) {
       return { problems: [`check-lessons: ${root} is a subfolder of its git repository. Run the check at the repository's top folder.`] };
     }
     const config = loadConfig(root);
-    const spelling = checkSpelling(root, [CONFIG, config.lessonsPath, ...config.copies]);
+    const spelling = misspelled(root, config);
     if (spelling.length > 0) return { problems: spelling };
     const bytes = read(root, config.lessonsPath, null);
     const { problems, count } = bytes === null ? { problems: [], count: 0 } : checkRegister(bytes, config.lessonsPath);
