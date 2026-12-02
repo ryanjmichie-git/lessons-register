@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "ask": [
+      "Edit(/**/CLAUDE.md)",
+      "Edit(/**/CLAUDE.local.md)",
+      "Edit(/**/AGENTS.md)",
+      "Edit(/**/.cursorrules)",
+      "Edit(/**/.mcp.json)",
+      "Edit(/**/.claude.json)",
+      "Edit(/**/.claude/skills/**)",
+      "Edit(/**/.claude/agents/**)",
+      "Edit(/**/.claude/commands/**)",
+      "Edit(/**/.claude/rules/**)",
+      "Edit(/**/.claude/hooks/**)",
+      "Edit(/**/.claude/output-styles/**)",
+      "Edit(/**/.claude/workflows/**)",
+      "Edit(/**/.claude/plugins/**)",
+      "Edit(/**/.cursor/rules/**)",
+      "Edit(/**/.github/workflows/**)",
+      "Edit(/**/.claude/settings.json)",
+      "Edit(/**/.claude/settings.local.json)",
+      "Edit(/**/.cursor/hooks.json)",
+      "Edit(/**/.github/CODEOWNERS)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard-instructions.mjs"
+            ],
+            "onFailure": "block"
+          }
+        ]
+      }
+    ]
+  }
+}
