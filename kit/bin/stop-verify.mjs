@@ -14,7 +14,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -187,18 +187,28 @@ async function gate(start, active) {
   const logDir = path.join(root, ".claude", "logs");
   const stateFile = path.join(logDir, "stop-verify.json");
   const logFile = path.join(logDir, "stop-verify.log");
+  const ignoreFile = path.join(logDir, ".gitignore");
   try {
+    // Nothing the gate writes may lead outside the repo: .claude and .claude/logs
+    // must resolve inside it, and the three files must be plain files, not a link
+    // of any kind, nor a folder (which opens for appending on Windows).
+    const realRoot = realpathSync.native(root);
+    const inRepo = (folder) => {
+      const rel = path.relative(realRoot, realpathSync.native(folder));
+      return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+    };
+    const claudeDir = path.join(root, ".claude");
+    if (existsSync(claudeDir) && !inRepo(claudeDir)) throw new Error(".claude leads outside the repository");
     mkdirSync(logDir, { recursive: true });
-    // The folder ignores itself, so the gate's files stay out of git status.
-    if (!existsSync(path.join(logDir, ".gitignore"))) writeFileSync(path.join(logDir, ".gitignore"), "*\n");
-    // Both must be plain files the gate can write: not a folder (which opens for
-    // appending on Windows), and not a link of any kind, which would send the writes
-    // outside the repo.
-    for (const file of [stateFile, logFile]) {
+    if (!inRepo(logDir)) throw new Error(".claude/logs leads outside the repository");
+    for (const file of [ignoreFile, stateFile, logFile]) {
       const kind = lstatSync(file, { throwIfNoEntry: false });
       if (kind && (!kind.isFile() || kind.nlink > 1)) throw new Error(`${path.basename(file)} is not a plain file`);
-      appendFileSync(file, "");
     }
+    // The folder ignores itself, so the gate's files stay out of git status.
+    if (!existsSync(ignoreFile)) writeFileSync(ignoreFile, "*\n");
+    appendFileSync(stateFile, "");
+    appendFileSync(logFile, "");
   } catch (error) {
     return { systemMessage: `Stop gate: cannot keep its state in ${logDir} (${error.code ?? error.message}). Verify did not run.` };
   }

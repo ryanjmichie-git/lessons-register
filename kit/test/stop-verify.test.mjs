@@ -2,7 +2,7 @@
 // real CLI against its own temp folder, under a folder name with a space (R0.3).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -606,4 +606,53 @@ test("BUG-068: a log or state file that is a link is refused, and nothing outsid
       assert.equal(readFileSync(outside, "utf8"), "outside\n", `${name}, ${kind}: the outside file is untouched`);
     }
   }
+});
+
+// After round 6: no path the gate writes leads outside the repo (BUG-069, 070).
+
+function outsideFolder() {
+  const folder = join(work, `outside ${n}`);
+  mkdirSync(folder);
+  return folder;
+}
+
+test("BUG-069, 070: a link at .claude or .claude/logs to a folder outside the repo is refused", () => {
+  for (const at of [".claude", ".claude/logs"]) {
+    const { dir } = repo();
+    config(dir, { verify: "node check.cjs" });
+    check(dir, FAIL);
+    const outside = outsideFolder();
+    mkdirSync(dirname(join(dir, at)), { recursive: true });
+    symlinkSync(outside, join(dir, at), "junction");
+    const out = stop(dir);
+    assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"], at);
+    assert.match(out.systemMessage, /did not run/, at);
+    assert.deepEqual(readdirSync(outside), [], `${at}: nothing written outside`);
+  }
+});
+
+test("BUG-069: a link at .claude/logs/.gitignore is refused, even one that points nowhere", (t) => {
+  const { dir } = repo();
+  config(dir, { verify: "node check.cjs" });
+  check(dir, FAIL);
+  const outside = outsideFolder();
+  mkdirSync(join(dir, ".claude", "logs"), { recursive: true });
+  try {
+    symlinkSync(join(outside, "made.txt"), join(dir, ".claude", "logs", ".gitignore"));
+  } catch (error) {
+    if (error.code === "EPERM") return t.skip("symbolic links not allowed here");
+    throw error;
+  }
+  const out = stop(dir);
+  assert.deepEqual(Object.keys(out ?? {}), ["systemMessage"]);
+  assert.deepEqual(readdirSync(outside), [], "nothing written outside");
+});
+
+test("BUG-069: a link at .claude/logs to a folder inside the repo still works", () => {
+  const { dir } = counted();
+  mkdirSync(join(dir, "state here"));
+  mkdirSync(join(dir, ".claude"), { recursive: true });
+  symlinkSync(join(dir, "state here"), join(dir, ".claude", "logs"), "junction");
+  assert.equal(stop(dir), null);
+  assert.equal(runs(dir), 1);
 });
