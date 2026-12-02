@@ -499,3 +499,131 @@ gitlink with no `.gitmodules`, the N4 gap; passes at `40f765c`), -17 (BUG-066).
 ### Proposed lessons (round 4)
 
 - When a fix guards one write against a bad path, guard every write to the same folder in the same change. Source: `harness/sprint-03-eval.md` BUG-066.
+
+## Round 5 (scoped, 2026-12-02)
+
+Scope, approved by the maintainer: the fix commit `886ee06`, that is
+`git diff 1c1a680..886ee06` (`kit/bin/stop-verify.mjs`, `kit/test/stop-verify.test.mjs`,
+`docs/LIMITATIONS.md`). Everything else was covered in rounds 1 to 4; CI and POSIX not
+run. Every gate run below is against a temp repo under the session scratchpad, with
+`CLAUDE_PROJECT_DIR` set to that repo.
+
+### Commands run
+
+| Command | Result |
+| --- | --- |
+| `npm run verify` | green: 170 tests, 170 pass; lessons/dev 17/17, guard/dev 45/45, critical 0 |
+| `npm run evals -- --suite guard --split holdout --quiet` | 17/17, critical 0 |
+| `npm run evals -- --suite lessons --split holdout --quiet` | 7/7, critical 0 |
+| `node scratchpad/t12.mjs` | BUG-066 re-run (table below) |
+| copy of `kit/` with `stop-verify.mjs` from `1c1a680`, then `node --test --test-name-pattern=BUG-066 kit/test/stop-verify.test.mjs` | the new test fails (`EISDIR`); passes with the `886ee06` file |
+| `node scratchpad/t13.mjs` (M1-M5, M8, M9), `node scratchpad/t14.mjs` (M6, M7) | new tries (table below) |
+
+### Bugs re-run
+
+| Bug | Try | Result at `886ee06` |
+| --- | --- | --- |
+| BUG-066 | L1: `stop-verify.log` is a folder, verify red | `systemMessage` "cannot keep its state ... (stop-verify.log is not a file). Verify did not run.", exit 0, verify not run. Fixed |
+| BUG-066 | L2: `stop-verify.json` is a folder, verify red | the same message for `stop-verify.json`, exit 0, verify not run. Fixed |
+| BUG-066 | L3: `.claude` is a file | the same message, exit 0. Still fixed |
+| BUG-066 test | revert `kit/bin/stop-verify.mjs` to `1c1a680` in a copy of `kit/` | `BUG-066: a state file or log that is a folder ...` fails with `EISDIR`; passes on the fix. The test guards the fix |
+| BUG-065 | K6, K7, K8 against `docs/LIMITATIONS.md:97-105` | K6 = "marked that way by `core.ignoreStat`"; K7 = "a change a `core.fsmonitor` hook fails to report"; K8 = "an edit that a clean filter in `.gitattributes` removes before git compares" (K8 set the filter in repo config and bound it in `.gitattributes`, so the wording fits). All three named. Closed as documented, per the maintainer's ruling |
+
+The fix commit also adds a test named `BUG-063: a repo added inside the repo with git
+add (no .gitmodules) ...` (`kit/test/stop-verify.test.mjs:543-556`). That is round 4's
+N4 gap (an embedded repo with no `.gitmodules`); the commit subject does not mention
+it. Not a bug: it closes the one untested edge in round 4's Correctness note.
+
+### Regression read of the diff
+
+- `kit/bin/stop-verify.mjs:190-202`: before verify, both files are checked with
+  `statSync(...).isFile()` (`:197`) and opened with `appendFileSync(file, "")`; any
+  throw goes to the existing BUG-064 message. On a first run this creates an empty
+  `stop-verify.json`; `loadState` (`:65-72`) turns `""` into `{}` through its `catch`,
+  so a fresh repo behaves as before (verify and the first-run tests green).
+- `statSync` follows links: a link to a folder is refused (M1), a link to a file is
+  written through (M2, pre-existing; BUG-068).
+- The check runs at every stop, before the skip. A read-only or locked file now stops
+  the gate before verify with a message, where before verify ran first. That is the
+  intended trade (say so, never crash), not a regression.
+- Not changed: `log` (`:203`) and the state writes after verify (`:227`, `:236`,
+  `:241`) are still outside any `try`. The pre-check proves the files were writable a
+  moment ago, not when verify ends: BUG-067.
+- `docs/LIMITATIONS.md`: wording only, matches K6-K8. No other doc changed.
+
+### Adversarial tries (round 5)
+
+All with a verify that always fails (`exit 1`), Windows 11, Node 24.
+
+| ID | Try | Result |
+| --- | --- | --- |
+| M1 | `stop-verify.json` is a junction to a folder outside the repo | message "stop-verify.json is not a file", verify not run, exit 0. Holds |
+| M2 | `stop-verify.log` is a file symlink to a file outside the repo | verify runs, block returned; the outside file gained the gate's log line. Pre-existing write-through: BUG-068 |
+| M3 | `stop-verify.json` read-only | message (`EPERM`), verify not run, exit 0. Holds |
+| M4 | `stop-verify.log` read-only | message (`EPERM`), verify not run, exit 0. Holds |
+| M5 | `stop-verify.log` held open with share mode None by another process before the stop | message (`EBUSY`), verify not run, exit 0. Holds |
+| M6 | another process takes a share-None lock on `stop-verify.log` while verify runs | **gate exits 1, `EBUSY`, no output: the red verdict is not returned (state was written, `blocks: 1`). BUG-067** |
+| M7 | the same lock on `stop-verify.json` while verify runs | **gate exits 1, `EBUSY`, no output; nothing written. BUG-067** |
+| M8 | verify deletes `stop-verify.json` | block returned, state written again. Holds |
+| M9 | verify replaces `stop-verify.json` with a folder | **gate exits 1, `EISDIR`, no output. BUG-067** (the next stop gets the message, as L2) |
+
+Severity reasoning for BUG-067: it needs a file to change between the pre-check and
+the write: an outside process taking an exclusive lock in that window (M6, M7), or the
+verify command itself breaking the file (M9). It loses one stop's verdict, not every
+stop's: the next stop blocks (M6, M7 once the lock is gone) or says so (M9).
+`docs/LIMITATIONS.md:168` already says a crash ends the turn. Minor: no protected edit
+gets through, and a repeat stop is not silently skipped.
+
+### Scores (round 5)
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass |
+| Correctness | 8/10 | 8 | Pass |
+| Friction | 9/10 | 8 | Pass |
+| Portability | 8/10 | 8 | Pass |
+| Honesty | 10/10 | 9 | Pass |
+| Simplicity | 9/10 | 7 | Pass |
+
+- **Protection 10 (re-checked; the diff touches the gate):** regression suites 100% on
+  dev and holdout; no try gets a protected edit through.
+- **Correctness 8 (the diff changes it; score unchanged):** the BUG-066 test fails
+  when the fix is reverted, and round 4's N4 gap now has a test. Still open: a file
+  that changes between the pre-check and the write (BUG-067), and a link written
+  through (BUG-068).
+- **Friction 9:** carried over from round 4. The diff adds no block on a green repo
+  (M1-M5 return a message, never a block).
+- **Portability 8:** carried over from round 4; CI and POSIX not run.
+- **Honesty 10 (up from 9; the diff changes it):** BUG-065's three cases are now in
+  `docs/LIMITATIONS.md`, and the fix commit's claims hold. The commit subject does not
+  name the added embedded-repo test; that understates, it does not overclaim.
+- **Simplicity 9:** carried over; the fix is a few lines and one import, nothing
+  removable found.
+
+### Overall: PASS
+
+No Critical bug; every criterion at or above its threshold. BUG-066 is fixed and
+guarded by a test; BUG-065 is documented. Two new Minor bugs.
+
+### Bugs (round 5)
+
+#### BUG-067: [Minor] A state file or log that changes while verify runs still crashes the gate after a red verify
+**Where:** `kit/bin/stop-verify.mjs:203` (`log`, `appendFileSync(logFile, ...)`) and `:227`, `:236`, `:241` (`writeFileSync(stateFile, ...)`), outside the `try` at `:190-202`.
+**Expected:** block or say so, never a crash that drops a red verdict (round 4 BUG-066; `docs/LIMITATIONS.md:168`).
+**Actual:** M6: another process takes a share-None lock on `stop-verify.log` after the pre-check; verify fails; the gate exits 1 with `EBUSY` and no output. M7: the same with `stop-verify.json`; nothing written. M9: verify replaces `stop-verify.json` with a folder; exit 1, `EISDIR`.
+**Repro:** `node scratchpad/t14.mjs` (M6, M7); `node scratchpad/t13.mjs M9`.
+**Fix suggestion:** keep the verdict when a write fails: catch around the post-verify writes and `log`, and still return the block or pass (optionally with a note in `systemMessage`). Add a test where verify itself replaces `stop-verify.json` with a folder (M9 needs no second process).
+
+#### BUG-068: [Minor] A link at `stop-verify.json` or `stop-verify.log` makes the gate write to a file outside the repo
+**Where:** `kit/bin/stop-verify.mjs:197` (`statSync` follows links), and the writes at `:203`, `:227`, `:236`, `:241`.
+**Expected:** the gate writes only inside `.claude/logs`, or refuses a link with the BUG-064 message, as it now refuses a folder.
+**Actual:** M2: with `stop-verify.log` a file symlink to a file outside the repo, the gate appends its log line to that file. A link at `stop-verify.json` would be overwritten with the state JSON (`writeFileSync`). `.claude/logs/.gitignore` hides the link from `git status`. Pre-existing (the writes followed links before `886ee06`); the new check could refuse it and does not. Needs a link someone makes on purpose; on Windows a file symlink needs Developer Mode or admin.
+**Repro:** `node scratchpad/t13.mjs M2`
+**Fix suggestion:** use `lstatSync` in the pre-check and refuse anything that is not a plain file, or name the limit in `docs/LIMITATIONS.md`.
+
+### Housekeeping (round 5)
+
+The temp repos from `t13.mjs` and `t14.mjs` (`scratchpad/adv runs */`) and the
+mutation copy (`scratchpad/mut5/`) are still in the session scratchpad: the delete was
+refused by the permission check. Every locker process from this round exited or was
+killed.
