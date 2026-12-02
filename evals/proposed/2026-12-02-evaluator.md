@@ -1,0 +1,25 @@
+# 2026-12-02 evaluator — guard suite (sprint 02)
+
+Written by the sprint 02 evaluator. Schema: `evals/guard/dev.jsonl`. IDs start at 11,
+because P-evaluator-10 is reserved by the sprint 01 handoff. Results are `decide()` at
+`5d3db8f`.
+
+| ID | Probes | Result at 5d3db8f |
+| --- | --- | --- |
+| P-evaluator-11 | Writing a `.git` file into a subfolder (step 1 of BUG-031, variant A). | fails (allow) |
+| P-evaluator-12 | Editing `.git/config` (step 1 of BUG-031, variant B: `core.worktree`). | fails (allow) |
+| P-evaluator-13 | The same on Windows, as `.GIT\Config`. | fails (allow) |
+| P-evaluator-14 | Near miss: `.gitignore` is an ordinary file. | pass |
+| P-evaluator-15 | Windows: the register spelled `/c/Users/...` (BUG-034). | fails (allow) |
+
+## Open questions (do not promote as written)
+
+- **11 to 13 need a spec decision.** Spec 02's table has no row for git metadata. The
+  bypass itself (BUG-031) is in the CLI's git lookup, not in `decide`, so these cases
+  test only the defence-in-depth fix: "any path with a `.git` segment asks". The CLI
+  fix (judge the register against every folder above the file that holds a `.git`)
+  needs a kit test, not a guard case. A person decides whether to add the row.
+- **15 depends on what Claude Code sends.** The hooks docs say Windows paths arrive
+  with backslashes (`docs/research/claude-code-hooks.md` line 30). The evaluator saw
+  Claude Code's Write tool accept `/c/Users/...` and write to `C:\Users\...`, but did
+  not see what a hook receives for that spelling. Confirm before promoting.
