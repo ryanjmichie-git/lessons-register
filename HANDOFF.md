@@ -3,8 +3,9 @@
 Date: 2026-12-01 (second session). Sprint 01, the lesson check: fix rounds 4 to 6
 after round 4's PASS, at the maintainer's choice. Claude Code on Windows 11, Node
 24.14.1, git 2.53.0.windows.1. Branch `feature/01-lesson-check`, 36 commits on
-`main`. The repo on GitHub is private. This commit is pushed, and a pull request
-into `main` is opened after it.
+`main`. The repo on GitHub is private. Pull request #1 into `main` is open
+(https://github.com/ryanjmichie-git/lessons-register/pull/1); CI is green on both
+OSes. The maintainer merges.
 
 ## Built
 
@@ -59,7 +60,29 @@ evals exit=3
 Holdout, run by the main session with `--quiet`:
 `score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7`. Round 7
 (`harness/sprint-01-eval.md`): PASS, Protection 10, Correctness 9, Friction 8,
-Portability 8 (CI not run), Honesty 9, Simplicity 9. CI has not run yet.
+Portability 8 (CI not run), Honesty 9, Simplicity 9.
+
+CI on pull request #1, run 46774288538, from `gh run view --log`:
+
+```
+verify (windows-latest) | check-lessons: ok (lessons/team-lessons.md, 2 lessons)
+verify (windows-latest) | ℹ tests 85
+verify (windows-latest) | ℹ pass 85
+verify (windows-latest) | ℹ fail 0
+verify (windows-latest) | ℹ skipped 0
+verify (windows-latest) | lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+verify (ubuntu-latest) | check-lessons: ok (lessons/team-lessons.md, 2 lessons)
+verify (ubuntu-latest) | ℹ tests 85
+verify (ubuntu-latest) | ℹ pass 81
+verify (ubuntu-latest) | ℹ fail 0
+verify (ubuntu-latest) | ℹ skipped 4
+verify (ubuntu-latest) | lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+```
+
+The 4 ubuntu skips are the Windows-only tests (8.3 name, `\\?\` root, junction) and
+the case test, which skips on a case-sensitive disk. A base ref resolved in CI (the
+check fails closed without one); the log does not say whether it was
+`origin/main` or `main`.
 
 ## Decisions
 
@@ -101,15 +124,18 @@ Portability 8 (CI not run), Honesty 9, Simplicity 9. CI has not run yet.
 - Run the old code on an input before you write what a bug did with it. Source: 187c143 and its correction in `git show 4037af7:harness/sprint-01-eval.md` (BUG-024).
 - Name the exact cases you tried in a commit message, not the class they belong to. Source: 6718e17 and `git show 57e0787:harness/sprint-01-eval.md` (BUG-027).
 - Do not compare Node's `realpathSync` with `realpathSync.native` on Windows; the first throws on `\\?\` roots and keeps link targets as typed. Source: 1fb454c.
+- Do not select holdout lines in the editor during an agent session: the IDE sends the selection to the agent. Source: this session, 2026-12-01, LH-03 at `evals/lessons/holdout.jsonl:3`.
 - Carried over, not yet promoted: green eval suites are not proof a guard holds (ec21f43, 4a1ad44, fdca9d7); compare contents, not `git diff` (69d90b3); a failed git call never reads as "absent" (aa2b43f); no `--literal-pathspecs` with `:(icase)` (aa2b43f); pass `runLessons` an absolute check path (evals/run.mjs:206).
 
 ## What's next
 
-1. Watch the pull request's CI on windows-latest and ubuntu-latest. The ubuntu leg
-   is the first real Linux run; it also shows whether `origin/<base>` exists
-   (`docs/LIMITATIONS.md`, "Not yet verified"). The maintainer merges.
-2. A person checks holdout case LH-03: round 6's overfitting scan found one 5-word
-   phrase it shares with the check (likely the rule's wording, unconfirmed).
+1. CI is green on both OSes (see Test status). The maintainer merges pull request
+   #1. `docs/LIMITATIONS.md`, "Not yet verified": a base ref resolved in CI, but
+   which one is still not known.
+2. Holdout case LH-03: the maintainer checked it; the shared 5-word phrase is the
+   rule's own wording. The main session saw LH-03's contents through an editor
+   selection, so it is no longer sealed from that session. Replacing it through
+   `evals/proposed/` is optional.
 3. Known issues: BUG-029 (the message names a junction's target), BUG-030 (raw
    `EACCES` from `readdirSync`, code-read only). Symlinked copies always count as
    changed; decide whether adopters who link `AGENTS.md` to `CLAUDE.md` need a fix.
