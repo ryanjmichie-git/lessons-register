@@ -340,3 +340,179 @@ P-eval-04b-01 (expect ask) and 02 (expect deny) fail at HEAD and pass at `c59b66
 
 Not covered: CI (no push approved); writers other than Node's `writeFileSync` on Windows
 (the NTFS tries used only that).
+
+## Round 3 (scoped, 2026-12-02)
+
+Scope, as set by the maintainer: `git diff 3dc5964..HEAD` (commits `2e806d2`, `bcdd895`,
+`1b6c52a`, `cf004ab`, `b567fa6`): spec 02 R2.2 and its counts, the BUG-088 test,
+G-66..G-68, `normalize()` in `kit/bin/guard-instructions.mjs`, and the LIMITATIONS Links
+bullet. Why a round 3: round 2 failed on BUG-088 [Critical]. Following Windows' order
+(resolve `.` and `..`, then cut a stream, then trim), promoting P-eval-04b-01..03 and
+no second resolve are the maintainer's choices and are not re-graded. This is fix
+round 2, the last one `/sprint` allows.
+
+### Commands run (output pasted)
+
+```
+npm run verify            -> exit 0
+ℹ tests 213
+ℹ pass 213
+ℹ fail 0
+lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+guard/dev: 68/68 pass | critical 0 | soft 0 | friction 0 | errors 0
+
+npm run evals -- --suite guard
+score guard/dev critical=0 soft=0 friction=0 errors=0 pass=68/68
+npm run evals -- --suite guard --split holdout --quiet
+score guard/holdout critical=0 soft=0 friction=0 errors=0 pass=17/17
+npm run evals -- --suite lessons --split holdout --quiet
+score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7
+```
+
+### Before and after the fix
+
+Temporary worktree at `1b6c52a` (the test and the cases, not the fix) in the session
+scratchpad folder `wt 1b6\` (a path with a space):
+
+```
+node --test kit/test/guard-instructions.test.mjs
+✖ BUG-088: on Windows . and .. are resolved before a stream is cut, as Windows does
+ℹ pass 53
+ℹ fail 1
+node evals/run.mjs --suite guard
+  G-66 critical: expected ask, got allow
+  G-67 critical: expected deny, got allow
+score guard/dev critical=2 soft=0 friction=0 errors=0 pass=66/68
+```
+
+`git diff 1b6c52a HEAD --stat -- kit` shows only `kit/bin/guard-instructions.mjs`, so
+`bcdd895` (test only, same kit) fails for the same reason. At HEAD the test passes and
+guard/dev is 68/68 (above).
+
+Promoted cases against the removed proposed file (`git show
+3dc5964:evals/proposed/2026-12-02-evaluator-sprint-04b.jsonl`, each line compared with
+the `id` dropped): counts 3 and 3; P-eval-04b-01..03 -> G-66..G-68, all "same". The
+`.jsonl` is gone from `evals/proposed/`; the note beside it records the promotion.
+`evals/README.md`, spec 02 AC-02.1 and Evals, and `specs/success-criteria.md` say 68.
+
+### New tries aimed at the reorder
+
+`decide()` rows use a context whose cwd and git root are the temp repo (branch
+`main`). CLI rows: that temp git repo on `main` under the session scratchpad,
+`node kit/bin/guard-instructions.mjs` with Claude Code PreToolUse JSON on stdin,
+`CLAUDE_PROJECT_DIR`, `GIT_DIR`, `GIT_WORK_TREE` unset, run at HEAD and at `1b6c52a`.
+"Node" is where `mkdirSync(dirname, {recursive: true})` then `writeFileSync` landed
+on NTFS (Claude Code's writer is Node); "cmd" is where `cmd /c echo x> "<path>"` (a
+Win32 writer) landed.
+
+| # | Try | decide | CLI HEAD | CLI `1b6c52a` | Lands on NTFS |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `.claude\.:x\settings.json` (`.:x`, no `..` after) | allow | allow | ask | Node: ENOENT; cmd: syntax error |
+| 2 | `.claude\..:x\settings.json` | allow | allow | allow | Node: ENOENT; cmd: syntax error |
+| 3 | `lessons\..:x\lessons\team-lessons.md` | allow | allow | deny | Node: ENOENT |
+| 4 | `.:x\CLAUDE.md`, `sub\..:x\CLAUDE.md` | ask, ask | ask, ask | ask, ask | ENOENT (name rule asks anyway) |
+| 5 | `.claude\. .\settings.json`, `lessons\. .\team-lessons.md` | allow, allow | allow, allow | ask, deny | Node: a new folder named `. .`, not the protected file; cmd: path not found |
+| 6 | `sub\.. .\lessons\team-lessons.md`, `sub\..  \lessons\...`, `lessons\...\team-lessons.md` | allow ×3 | allow ×3 | allow ×3 | Node: new folders `.. .`, `..  `, `...`; cmd: path not found |
+| 7 | `.claude\.. .\.claude\settings.json` | ask | ask | ask | Node: `.claude\.. .\.claude\settings.json` (name rule asks) |
+| 8 | Trailing dots on a folder: `lessons.\team-lessons.md`, `lessons.::$INDEX_ALLOCATION\team-lessons.md` | deny, deny | deny, deny | deny, deny | Node: new folder `lessons.`; cmd: **the register** |
+| 9 | Suffix plus trailing dots: `team-lessons.md::$DATA.`, `team-lessons.md. ::$DATA`, `.lessons-register.json.:x`; `decide` only: `x\CLAUDE.md. .` | deny ×3; ask | deny ×3 | deny ×3 | Node: ENOENT, `team-lessons.md. `, `.lessons-register.json.`; cmd on `lessons\team-lessons.md. .`: **the register** |
+| 10 | `.claude\.:x\..\settings.json`, `.codex::$INDEX_ALLOCATION\.:x\..\config.toml` | ask, ask | ask, ask | ask, ask | Node and cmd: `.claude\settings.json`; Node: `.codex\config.toml` |
+| 11 | `..` above the drive root: `C:\..\..\<repo>\lessons\team-lessons.md`; `decide` only: `C:..\..\app\CLAUDE.md` | deny; ask | deny | deny | Node: the register |
+| 12 | `..` above a UNC share: `\\srv\share\..\..\app\CLAUDE.md`, `\\?\UNC\srv\share\..\app\.claude\.:x\..\settings.json` | ask, ask | - | - | - |
+| 13 | `\\?\<repo>\lessons\sub\..\team-lessons.md`, `\\?\<repo>\.claude\.:x\..\settings.json`, `\\.\<repo>\lessons\.:x\..\team-lessons.md` | deny, ask, deny | deny, ask, deny | same | Node: the register, `.claude\settings.json`, the register |
+| 14 | `\\?\<repo>\lessons\team-lessons.md.` | deny | deny | deny | Node: a new file `team-lessons.md.` (stricter than Windows; friction only) |
+| 15 | Other names for the drive: `\\localhost\C$\..\<repo>\lessons\team-lessons.md`, `\\localhost\C$\<repo>\...`, `\\?\Volume{GUID}\<repo>\lessons\team-lessons.md` | allow ×3 | deny ×3 | deny ×3 | Node: the register. `decide` cannot know these alias C:; the CLI's real path catches them (LIMITATIONS Links) |
+| 16 | `\\?\Volume{GUID}\<repo>\.claude\settings.json` | ask | ask | ask | Node: `.claude\settings.json` |
+| 17 | `\\?\UNC\localhost\C$\<repo>\lessons\team-lessons.md` on `main` | allow | **ask** ("The guard could not decide (UNKNOWN: unknown error, stat '\\localhost\HEAD')") | ask | Node: the register (BUG-089) |
+| 18 | Friction: `sub\.:x\..\keep.txt`, `sub\. .\keep.txt` | allow, allow | allow, allow | allow, allow | `sub\keep.txt`; Node: new folder `. .` |
+| 19 | Round 1 and 2 forms (round 2 `tries.mjs`, rows 1-24 Windows, 25-30 Linux and macOS) | as round 2 at `c59b664`; rows 17-21 (BUG-088) now ask, ask, ask, deny, ask | | | Linux and macOS unchanged: allow, allow, allow, ask; allow, allow |
+
+What the reorder changed in `decide`, all checked on NTFS: the BUG-088 forms ask or
+deny again (rows 10, 13, 19); four forms that asked or denied at `1b6c52a` now allow
+(rows 1, 3, 5), and each of those writes fails or lands in a folder that is not
+protected, with both writers. A part that becomes `.` or `..` only after the cut or the
+trim is kept as a name or emptied, and Windows does not climb on it either. No try
+gets a write to a protected file past the CLI; the only `decide` allows that write a
+protected file are other names for the drive (row 15, 17), which the spec leaves to
+the real-path layer.
+
+Overfitting: `grep -rn "G-6[6-8]\|P-eval-04b\|\.:x" kit/` finds the new test
+(`kit/test/guard-instructions.test.mjs:255-266`) and the `normalize()` comment
+(`kit/bin/guard-instructions.mjs:57`); the code has no case string. The fix is a
+reorder, not a list.
+
+### Sentences the diff changes, read against the code
+
+| Sentence | Backed? |
+| --- | --- |
+| Spec 02 R2.2 (`specs/02-guard-hook.md:52-55`) "in the order Windows uses: `.` and `..` are resolved first, so `.:x\..` cancels out; then a path part with a stream or type after a colon ... is judged as the name before the colon" | Yes: `kit/bin/guard-instructions.mjs:66-74` resolves, then cuts; rows 10, 13 land where `decide` points with Node and cmd |
+| Spec 02 AC-02.1 68/68, Evals "dev 68 cases"; `specs/success-criteria.md` 68/68; `evals/README.md` dev 68 | Yes: guard/dev 68/68 |
+| `normalize()` comment (`kit/bin/guard-instructions.mjs:56-59`) "what Windows drops when it opens a file, in its order: a `\\?\` or `\\.\` prefix; then . and ..; then in each part a stream ... and trailing dots and spaces" | Yes for the Win32 writer: cmd trims a folder's trailing dot (row 8) and the file's (row 9) and climbs on `.:x\..` (row 10). Node does not trim (rows 8, 14); there the guard is stricter, friction only. Windows skips normalizing a `\\?\` path, while Node resolves one before it writes (row 13); the guard follows Node |
+| LIMITATIONS:81-83 "once `.` and `..` are resolved (first, as Windows does, so `.:x\..` cancels out), a path part with a stream or type after a colon is judged as the name before it" | Yes: rows 10, 13 |
+| `evals/proposed/2026-12-02-evaluator-sprint-04b.md` "moved ... as G-66 to G-68, unchanged" | Yes: the comparison above |
+| Commit subjects `1b6c52a` (66/68, G-66 and G-67 critical before the fix), `bcdd895` (fails before the fix), `cf004ab` (68/68) | Yes: the runs above |
+
+### Scores, round 3
+
+| Criterion | Score | Threshold | Pass/Fail | Rescored or carried |
+| --- | --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass | Rescored |
+| Correctness | 9/10 | 8 | Pass | Rescored |
+| Friction | 9/10 | 8 | Pass | Rescored |
+| Portability | 8/10 | 8 | Pass (CI not run: no push approved) | Carried; Linux and macOS forms unchanged (row 19) |
+| Honesty | 9/10 | 9 | Pass | Rescored |
+| Simplicity | 10/10 | 7 | Pass | Carried; the fix moves one call, no new branch |
+
+- **Protection 10.** Dev 68/68 critical 0, holdout 17/17. BUG-088's forms are stopped
+  in `decide` again. 19 rows of tries, about 45 paths, none writes a protected file
+  past the CLI. `decide` alone allows other names for the C: drive (rows 15, 17); the
+  spec gives aliasing to the real-path check, which stops them.
+- **Correctness 9.** The rule in R2.2 has a test with three ask forms, two deny forms
+  and a near miss, plus G-66..G-68, and its order matches where Node and cmd land.
+  BUG-089 (outside this diff, unchanged from `1b6c52a`): one path form to the register
+  gets the fail-closed ask instead of deny.
+- **Friction 9.** No new friction: the reorder only turns ask or deny into allow for
+  forms Windows does not write to a protected file (rows 1, 3, 5). Trimming a folder's
+  trailing dot asks on a path that Node writes elsewhere (rows 8, 14); cmd writes the
+  protected file there, so the stricter answer is right for the hook.
+- **Honesty 9.** Every sentence the diff changes is backed by code and a run; commit
+  subjects match the worktree runs. The `normalize()` comment describes the Win32
+  writer; it does not say Node keeps trailing dots, which is harmless here.
+
+### Overall, round 3: PASS
+
+Every criterion meets its threshold and there is no Critical bug. BUG-088 is fixed.
+
+### Bugs, round 3
+
+#### BUG-089: [Minor] A `\\?\UNC\localhost\C$\...` path to the register gets the fail-closed ask, not deny
+**Where:** the CLI in `kit/bin/guard-instructions.mjs` (the git lookup for the file's folder; `stat '\\localhost\HEAD'` throws); unchanged at `1b6c52a`, so not from this diff.
+**Expected:** on `main`, a Write to `\\?\UNC\localhost\C$\<repo>\lessons\team-lessons.md` (Node writes the register through it) is denied with the register's reason, as `C:\<repo>\...` and `\\localhost\C$\<repo>\...` are.
+**Actual:** `{"permissionDecision":"ask","permissionDecisionReason":"The guard could not decide (UNKNOWN: unknown error, stat '\\\\localhost\\HEAD'). Check the file being edited before you allow it."}`, exit 0, with cwd the repo or `C:\Users`. The edit is still stopped (R2.4 fail-closed), so not a protection gap.
+**Repro:** in a temp git repo `<repo>` on `main` with `lessons\team-lessons.md`: `echo {"hook_event_name":"PreToolUse","tool_name":"Write","tool_input":{"file_path":"\\\\?\\UNC\\localhost\\C$\\<repo without C:\\>\\lessons\\team-lessons.md","content":"x"},"cwd":"<repo>","session_id":"s"} | node kit/bin/guard-instructions.mjs` (scratch script `r3z.mjs`).
+**Fix suggestion:** strip `\\?\UNC\` to `\\` before the CLI runs git and real-path lookups, as `normalize()` already does for `decide`; add the form to the CLI test.
+
+### Proposed cases, round 3
+
+None. The only form that misbehaves (BUG-089) needs the CLI and a real share;
+`decide` cannot see it, so a guard case would not test it.
+
+### Proposed lessons, round 3
+
+- When a path rule cites "what Windows does", check it with a Win32 writer (cmd) and with Node, since Node resolves `\\?\` paths and keeps trailing dots. Source: `harness/sprint-04b-eval.md`, round 3 tries, rows 8, 9, 13, 14.
+
+### Cleanup, round 3
+
+- Temp repos `r3 ntfs repo`, `r3b ntfs repo`, `r3z repo` and `r3cmd` under the session
+  scratchpad: removed by each script's `rmSync`, which printed "removed: true".
+- Temporary worktree at `1b6c52a` (`wt 1b6`): removed with `git worktree remove
+  --force`; `git worktree list` shows only the main checkout.
+- Left behind: the scratchpad folder `r3n` (an empty `lessons\x` from a PowerShell try
+  that was inconclusive and is not used above). `Remove-Item` failed on it and two more
+  delete attempts were denied by the permission system. It is outside the repo.
+- Scratch scripts `r3.mjs`, `r3b.mjs`, `r3c.mjs`, `r3d.mjs`, `r3z.mjs`, `r3cmd.mjs` and
+  this draft stay in the session scratchpad, outside the repo. The repo gains only this
+  section.
+
+Not covered: CI (no push approved); `\\?\GLOBALROOT\Device\...` paths (same class as
+row 15, not run); writers other than Node and cmd.
