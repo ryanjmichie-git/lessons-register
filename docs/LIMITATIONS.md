@@ -54,6 +54,11 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   run through the shell, which the guard does not see. Switching to a `lesson/*`
   branch is how the design lets the register change; the pull request is the check.
   In a repo, the lesson check still fails a register edit made off a `lesson/*` branch.
+- **The user's git config is not guarded.** A Write to `~/.gitconfig` or
+  `~/.config/git/config` is allowed. It can set `core.hooksPath` (code that runs on a
+  later git command) or make git refuse to work. Claude Code itself prompts for those
+  paths except in bypassPermissions (`docs/research/claude-code-hooks.md` §8). A git
+  that refuses to work makes the guard deny the register, not allow it.
 - **Names match wherever they are.** A `.claude/skills/` folder inside
   `node_modules`, or any `CLAUDE.md`, asks too.
 - **Case.** On Windows and macOS, names match whatever their case (and on macOS,
@@ -117,8 +122,8 @@ Guard hook:
   that removes the hook, the rest of that session is unguarded.
 - **Cloud sessions.** In Claude Code cloud threads in a project, the docs say a
   repository's `.claude/settings.json` hooks do not apply; only CI covers them.
-- **Speed.** On Windows the hook adds about 85 ms to each file edit in a repo, and
-  about 70 ms outside one, git calls included (median of 20 runs on Windows 11,
+- **Speed.** On Windows the hook adds about 70 ms to each file edit in a repo, and
+  about 50 ms outside one, git calls included (median of 20 runs on Windows 11,
   2026-12-02). A file inside a repo that sits in another repo takes one more git call.
 
 ## What "ask" does in each permission mode

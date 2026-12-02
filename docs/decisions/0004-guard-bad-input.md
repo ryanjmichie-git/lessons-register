@@ -33,10 +33,13 @@ input, so bad input means something is broken.
   is unknown: the register, its copies and the config are denied, with git's error in
   the reason. A git failure is never read as "not a repo".
 - Edits to git's own files ask (spec 02, row added after round 3): a `.git` file,
-  anything under a `.git` folder, and anything in a folder git says is inside a gitdir
-  (a bare repo, or `--separate-git-dir`; BUG-041). So a person sees the first edit-tool
-  step of any attempt to change what git reports. git commands run through the shell
-  are not judged (spec 02, "Known gap").
+  anything under a `.git` folder, and anything inside a gitdir with another name (a
+  bare repo, `--separate-git-dir`, a worktree's gitdir; BUG-041). A gitdir is spotted
+  by its own files (`HEAD` with `objects/` and `refs/`, or `HEAD` with `commondir`),
+  not by asking git: the user's git config can make git refuse to answer, and a
+  refusal must not read as "not a gitdir" (BUG-044). So a person sees the first
+  edit-tool step of any attempt to change what git reports. git commands run through
+  the shell are not judged (spec 02, "Known gap").
 - The settings template sets `"onFailure": "block"`, so a crash, a timeout or a `node`
   that cannot start blocks the edit with Claude Code's own error.
 

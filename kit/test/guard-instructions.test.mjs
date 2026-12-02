@@ -452,6 +452,20 @@ test("BUG-041: files inside a gitdir not named .git ask, and the register stays 
   assert.equal(hookDecision(runGuard(hookInput(wt, join(wt, LESSONS)))).decision, "deny");
   assert.equal(hookDecision(runGuard(hookInput(sep, join(sep, LESSONS)))).decision, "deny");
   assert.equal(hookDecision(runGuard(hookInput(wt, join(wt, "src", "a.ts")))).decision, "allow");
+
+  // BUG-044: the user's git config cannot make the guard miss a gitdir.
+  const userConfig = join(base, "user gitconfig");
+  for (const text of ["[safe]\n\tbareRepository = explicit\n", "[broken\n"]) {
+    writeFileSync(userConfig, text);
+    const env = { GIT_CONFIG_GLOBAL: userConfig };
+    for (const [cwd, file] of [
+      [wt, join(proj, ".bare", "worktrees", "main", "HEAD")],
+      [wt, join(proj, ".bare", "HEAD")],
+      [sep, join(separate, "HEAD")],
+    ]) {
+      assert.equal(hookDecision(runGuard(hookInput(cwd, file, { tool: "Write" }), { env })).decision, "ask", `${JSON.stringify(text)}: ${file}`);
+    }
+  }
 });
 
 test("decision 2: with no guardPath, the guard protects its own file", () => {

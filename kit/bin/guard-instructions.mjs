@@ -235,9 +235,21 @@ function decideAt(filePath, input) {
       return ask(`The guard could not decide (${error.message}). Check the file being edited before you allow it, and fix ${error.configFile} so the guard can decide again.`);
     }
   });
-  // A gitdir need not be named .git (a bare repo, --separate-git-dir); git knows when it is in one.
-  if (runGit(["rev-parse", "--is-inside-git-dir"], folder).stdout?.trim() === "true") results.push(gitFile(filePath));
+  if (inGitDir(folder)) results.push(gitFile(filePath));
   return results;
+}
+
+const isFile = (p) => statSync(p, { throwIfNoEntry: false })?.isFile() === true;
+const isDir = (p) => statSync(p, { throwIfNoEntry: false })?.isDirectory() === true;
+
+// A gitdir need not be named .git (a bare repo, --separate-git-dir, a worktree's gitdir).
+// It is spotted by its own files, not by asking git, which the user's git config can stop.
+function inGitDir(folder) {
+  for (let dir = folder; ; dir = path.dirname(dir)) {
+    const has = (name) => path.join(dir, name);
+    if (isFile(has("HEAD")) && ((isDir(has("objects")) && isDir(has("refs"))) || isFile(has("commondir")))) return true;
+    if (path.dirname(dir) === dir) return false;
+  }
 }
 
 function hookDecision(stdin) {
