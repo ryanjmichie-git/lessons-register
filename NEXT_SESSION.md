@@ -1,10 +1,10 @@
-lessons-register, 2026-12-01, branch feature/01-lesson-check; last commit f48ed52 (eval: sprint 01 report, round 7 (scoped): PASS), plus the handoff commit
+lessons-register, 2026-12-01, branch feature/01-lesson-check; last commit ca667bb (docs: handoff records CI green on PR #1 and LH-03 checked), plus the handoff commit
 ---
-Goal: Land sprint 01 (the pull request's CI green on both OSes, merged by the maintainer), then start sprint 02, the guard hook.
-Plan mode first: yes; sprint 02 starts with a contract in harness/sprint-02-contract.md that the maintainer approves.
+Goal: Once the maintainer has merged pull request #1, start sprint 02, the guard hook, with a contract the maintainer approves.
+Plan mode first: yes; sprint 02 starts with harness/sprint-02-contract.md, written from harness/templates/contract.md and approved before any code.
 Done when:
-- The sprint 01 pull request shows CI green on windows-latest and ubuntu-latest, and the maintainer has merged it.
-- Any CI failure is fixed on feature/01-lesson-check with a test first, and npm run verify stays green.
-- harness/sprint-02-contract.md is written from harness/templates/ and approved.
-Don't touch: evals/**/holdout.jsonl; specs, evals/criteria.md, evals/gate.json and hillclimb/program.md without approval; lessons/team-lessons.md outside a lesson/* branch; anything under ~/.claude, ~/.cursor, ~/.grok or in other repos; no merge, and no push without asking.
-Read first: HANDOFF.md, harness/sprint-01-eval.md, specs/00-product.md, specs/02-guard-hook.md
+- Pull request #1 is merged into main (CI already green on both OSes, run 46813011148).
+- Branch feature/02-guard-hook is made from the updated main.
+- harness/sprint-02-contract.md is written and approved.
+Don't touch: evals/**/holdout.jsonl (and do not select its lines in the editor); specs, evals/criteria.md, evals/gate.json and hillclimb/program.md without approval; lessons/team-lessons.md outside a lesson/* branch; anything under ~/.claude, ~/.cursor, ~/.grok or in other repos; no merge, and no push without asking.
+Read first: HANDOFF.md, specs/00-product.md, specs/02-guard-hook.md, harness/templates/contract.md

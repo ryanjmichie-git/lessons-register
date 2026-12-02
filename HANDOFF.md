@@ -29,6 +29,7 @@ This session:
 - `8e8e1cb` docs: ADR 0003 wording (BUG-028).
 - `f48ed52` eval: round 7 (scoped to the spelling check), PASS (BUG-029, 030).
 - `code-simplifier` after round 7: no change.
+- `ca667bb` docs: handoff records CI green on pull request #1 and LH-03 checked.
 
 Commit messages that are wrong (history not rewritten):
 
@@ -57,6 +58,9 @@ score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
 evals exit=3
 ```
 
+Run again at handoff, after `ca667bb`: the same lines, verify exit=0, evals exit=3
+(the guard is sprint 02).
+
 Holdout, run by the main session with `--quiet`:
 `score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7`. Round 7
 (`harness/sprint-01-eval.md`): PASS, Protection 10, Correctness 9, Friction 8,
@@ -84,6 +88,13 @@ the case test, which skips on a case-sensitive disk. A base ref resolved in CI (
 check fails closed without one); the log does not say whether it was
 `origin/main` or `main`.
 
+CI on `ca667bb`, from `gh pr checks 1`:
+
+```
+verify (ubuntu-latest)	pass	20s	https://github.com/ryanjmichie-git/lessons-register/actions/runs/46813011148/job/143227676833
+verify (windows-latest)	pass	1m28s	https://github.com/ryanjmichie-git/lessons-register/actions/runs/46813011148/job/143227676664
+```
+
 ## Decisions
 
 - The root must be the repo's top folder (BUG-017). git finds the repo from the
@@ -107,6 +118,10 @@ check fails closed without one); the log does not say whether it was
 - A protected file that is a symbolic link always counts as changed; recorded in
   `docs/LIMITATIONS.md`, not fixed. It predates this session (same at `39d7864`).
 - BUG-029 and BUG-030 ship as known issues (maintainer, this session).
+- LH-03 stays in holdout, and nothing is redone after the main session saw it.
+  Reason: the maintainer confirmed the shared phrase is the rule's wording, and the
+  last `kit/` or `evals/` change (`1fb454c`) and every holdout run came before it.
+  Code work from here starts in a new session.
 - Still standing from the earlier session: the config is under the branch rule
   (spec 01 R1.5); fail closed with no base, commit or git (ADR 0003); compare
   contents, not `git diff`; name variants by Unicode case and NFC; a line ends at
