@@ -45,10 +45,13 @@ Guard hook (`kit/bin/guard-instructions.mjs`):
   covered before the edit.
 - **Some files agents load are not protected.** Auto memory
   (`~/.claude/projects/*/memory/`) and `.claude/agent-memory/`, which agents write by
-  design; files a CLAUDE.md pulls in with `@path`; Codex's `AGENTS.override.md`,
-  `.codex/` and `.agents/skills/`; a `CODEOWNERS` at the repo root or in `docs/`;
-  managed settings; and everything under a `CLAUDE_CONFIG_DIR` that is not named
-  `.claude`.
+  design; files a CLAUDE.md pulls in with `@path`; files Codex reads under the
+  fallback names set in `project_doc_fallback_filenames` (`docs/research/tool-loading.md`
+  Q8); a `CODEOWNERS` at the repo root or in `docs/`; managed settings, and Codex's
+  system files in `/etc/codex/` or `%ProgramData%\OpenAI\Codex\`
+  (`docs/research/cursor-codex-hooks.md` §4a); and everything under a
+  `CLAUDE_CONFIG_DIR` that is not named `.claude`, or a `CODEX_HOME` that is not named
+  `.codex`.
 - **git commands are not judged.** Edits to files under `.git/`, to a `.git` file, and
   inside any other gitdir (a bare repo, `--separate-git-dir`) ask. But `git switch`, `git config` or a hook installed with `git config core.hooksPath`
   run through the shell, which the guard does not see. Switching to a `lesson/*`
@@ -140,10 +143,6 @@ Loading the lessons (`kit/bin/sync-lessons.mjs`, the AGENTS.md block, the skill)
 - **The skill's duplicate and conflict checks are the model's judgment.** The lesson
   check enforces the source rule, the 40-lesson cap and the branch rule; nothing in
   code compares the meaning of two lessons.
-- **The guard does not ask on `.agents/skills/`, `.cursor/skills/` or
-  `.codex/skills/`.** Cursor and Codex load skills from them (Q7, Q9), and spec 02's
-  table predates that research, so an edit there in Claude Code goes through without a
-  prompt. Cases wait in `evals/proposed/2026-12-02-sprint-04.md`.
 
 ## Real constraints
 
