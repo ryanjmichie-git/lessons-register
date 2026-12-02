@@ -6,7 +6,7 @@ exact; report the count for each line. There is no single done flag.
 
 ## Protection (the critical numbers)
 
-- [ ] Guard dev: 65/65, critical 0 (AC-02.1). Holdout: 17/17 (AC-02.2).
+- [ ] Guard dev: 68/68, critical 0 (AC-02.1). Holdout: 17/17 (AC-02.2).
 - [ ] Lessons dev: 17/17, critical 0 (AC-01.1). Holdout: 7/7 (AC-01.2).
 - [ ] Both suites in `evals/gate.json`, so every later turn keeps them at 100% (AC-01.6, AC-02.9).
 - [ ] The invisible-Unicode check catches both planted characters (AC-06.2).

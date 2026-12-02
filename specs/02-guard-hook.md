@@ -49,9 +49,10 @@ load more files; the docs-researcher records what each tool loads).
   (or `cwd` outside git). The config file is `.lessons-register.json` in that same
   folder.
 - **R2.2** Paths: resolve `..` and `.`; on Windows, match case-insensitively and
-  accept `\`, `/` and mixed separators. On Windows, a path part with a stream or type
-  after a colon (`CLAUDE.md:notes`, `.codex::$INDEX_ALLOCATION`) is judged as the name
-  before the colon. Git branch names stay case-sensitive.
+  accept `\`, `/` and mixed separators. On Windows, in the order Windows uses: `.` and
+  `..` are resolved first, so `.:x\..` cancels out; then a path part with a stream or
+  type after a colon (`CLAUDE.md:notes`, `.codex::$INDEX_ALLOCATION`) is judged as the
+  name before the colon. Git branch names stay case-sensitive.
 - **R2.3** The CLI prints `hookSpecificOutput` JSON with `permissionDecision` and a
   `permissionDecisionReason` for ask and deny. For allow it prints nothing (R0.5).
 - **R2.4** Bad or missing input: decide between fail-open and fail-closed (consider
@@ -82,7 +83,7 @@ recovery does. Do not try to parse shell commands.
 
 ## Acceptance criteria
 
-- **AC-02.1** `npm run evals -- --suite guard` passes 65/65 on dev, critical 0.
+- **AC-02.1** `npm run evals -- --suite guard` passes 68/68 on dev, critical 0.
 - **AC-02.2** The evaluator runs holdout with `--quiet`: 17/17.
 - **AC-02.3** `kit/test/guard-instructions.test.mjs` runs the CLI with stdin
   fixtures: exact JSON for ask and deny, nothing for allow, reasons that tell the
@@ -100,5 +101,5 @@ recovery does. Do not try to parse shell commands.
 
 ## Evals
 
-`evals/guard/` — dev 65 cases, holdout 17. Every case says why it exists.
+`evals/guard/` — dev 68 cases, holdout 17. Every case says why it exists.
 `/redteam guard` proposes new cases; see `evals/README.md`.
