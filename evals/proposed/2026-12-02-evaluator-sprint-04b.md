@@ -11,3 +11,10 @@ expected answer before the fix (at `c59b664`). The CLI asks or denies today beca
 - 01: `.:x` then `..` inside `.claude` (expect ask).
 - 02: `..:$I30:$INDEX_ALLOCATION` then `..` inside `lessons/` on main (expect deny).
 - 03: near miss, a plain `.` with no colon (expect allow; passes today).
+
+## Promoted
+
+2026-12-02, sprint 04b fix round 2 (maintainer's choice): P-eval-04b-01 to 03 moved
+into `evals/guard/dev.jsonl` as G-66 to G-68, unchanged, and the `.jsonl` beside this
+note was removed. The fix resolves `.` and `..` before it cuts a stream, in the order
+Windows uses (spec 02 R2.2).
