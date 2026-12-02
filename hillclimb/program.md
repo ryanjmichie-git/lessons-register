@@ -41,7 +41,7 @@ The suite is deterministic: one run is exact, so no paired batches are needed he
 5. Simplicity rule (from autoresearch): a change that removes code and keeps the
    score is a win; a tiny gain that adds a lot of code is not worth it.
 
-**Stop when** dev is 45/45, or `n` climbs are done, or two climbs in a row make no
+**Stop when** dev passes every case, or `n` climbs are done, or two climbs in a row make no
 progress (then propose a different angle instead of a third tweak), or a change would
 break the spec. Never stop to ask "should I keep going?" in the middle of `n`.
 
