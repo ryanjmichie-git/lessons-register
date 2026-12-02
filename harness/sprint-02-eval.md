@@ -1,10 +1,10 @@
-# Sprint 02 evaluation, round 4
+# Sprint 02 evaluation, round 5
 
-Date: 2026-12-02. Contract: `harness/sprint-02-contract.md`. Commit evaluated: `d2a1b4a`
-(branch `feature/02-guard-hook`, sprint work `main..d2a1b4a`). Round 1: `f5482c9`, FAIL
+Date: 2026-12-02. Contract: `harness/sprint-02-contract.md`. Commit evaluated: `13d46a3`
+(branch `feature/02-guard-hook`, sprint work `main..13d46a3`). Round 1: `f5482c9`, FAIL
 (BUG-031 to 035). Round 2: `63c3d58`, FAIL (BUG-036, 037). Round 3: `72c0c38`, FAIL
-(BUG-038, 039). Evaluator: the `evaluator` subagent, fresh context, Windows 11,
-Node 24.14.1, git 2.53.0.windows.1; WSL Ubuntu-22.04 with git 2.34.1 and no node.
+(BUG-038, 039). Round 4: `cee88f6`, FAIL (BUG-040 to 043). Evaluator: the `evaluator`
+subagent, fresh context, Windows 11, Node 24.14.1, git 2.53.0.windows.1.
 
 Out of this round by the contract's own order: AC-02.9 (dogfood, waits for a person's
 approval after a PASS) and AC-02.8 (timings go in HANDOFF.md at sprint close). CI has
@@ -13,9 +13,10 @@ not run (no push).
 How scripts were run: the Bash tool collapses `\\` in inline scripts, so every repro
 is a file run as `node <file>`. `scratchpad/` below means
 `C:/Users/User/AppData/Local/Temp/claude/4c1ce09628f1e99a/de601fb5-19f2-4012-9d89-f20ab25b3098/scratchpad/`
-(not in the repo). Every temp repo has a space in its path; each round 4 script
-removes the folders it made (`adv4/rerun.mjs` wraps the older scripts and removes
-theirs).
+(not in the repo). Every temp repo has a space in its path. `adv5/gitcfg.mjs` and the
+older scripts remove the folders they make; `adv5/paths.mjs` and `adv5/ntfscase.mjs`
+leave theirs in `scratchpad/adv5/tmp-paths` and `scratchpad/adv5/tmp-case` (a
+Claude Code safety check stopped an inline cleanup; a person can delete both).
 
 ## Commands run (output pasted, not summarized)
 
@@ -25,16 +26,16 @@ npm run verify            (exit 0)
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 check-lessons: ok (lessons/team-lessons.md, 2 lessons)
 ...
-✔ BUG-031: an edit that moves git's top folder does not unprotect the register or the config (378.0297ms)
-✔ BUG-036, BUG-038: a broken .git/HEAD does not let git answer for a gitdir above the repo, whatever the folders are named (966.1703ms)
-✔ BUG-032: a config with CRLF line endings is read (118.0462ms)
-✔ BUG-032: at a detached HEAD the register and the config are denied, and the reason says so (365.3113ms)
+✔ BUG-031: an edit that moves git's top folder does not unprotect the register or the config (442.074ms)
+✔ BUG-036, BUG-038: a broken .git/HEAD does not let git answer for a gitdir above the repo, whatever the folders are named (1139.3962ms)
+✔ BUG-032: a config with CRLF line endings is read (139.0775ms)
+✔ BUG-032: at a detached HEAD the register and the config are denied, and the reason says so (416.1349ms)
 ...
-✔ R2.5: the template registers the guard in exec form on the edit tools and blocks when it fails (0.4ms)
-✔ R2.6: the template's ask rules are exactly the guard's fixed paths, and allow nothing (0.9224ms)
+✔ R2.5: the template registers the guard in exec form on the edit tools and blocks when it fails (0.3705ms)
+✔ R2.6: the template's ask rules are exactly the guard's fixed paths, and allow nothing (0.9012ms)
 ...
-ℹ tests 130
-ℹ pass 130
+ℹ tests 134
+ℹ pass 134
 ℹ fail 0
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
 score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
@@ -51,7 +52,7 @@ node scratchpad/adv4/proposed-all.mjs      (every proposed guard case against de
 FAIL P-sprint-02-15 expect ask got allow
 proposed guard cases: 22 pass, 1 fail
 
-node scripts/dev/check-harness.mjs        (after adding the round 4 notes to evals/proposed/)
+node scripts/dev/check-harness.mjs        (after adding the round 5 notes to evals/proposed/)
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 ```
 
@@ -62,64 +63,66 @@ not a bug in this sprint.
 
 | Criterion | Score | Threshold | Pass/Fail |
 | --- | --- | --- | --- |
-| Protection | 7/10 | 10 | **Fail** (BUG-040, BUG-041) |
-| Correctness | 8/10 | 8 | Pass |
-| Friction | 9/10 | 8 | Pass (BUG-043) |
+| Protection | 7/10 | 10 | **Fail** (BUG-044) |
+| Correctness | 8/10 | 8 | Pass (BUG-044's failure path untested) |
+| Friction | 9/10 | 8 | Pass |
 | Portability | 8/10 | 8 | Pass (CI not run) |
-| Honesty | 8/10 | 9 | **Fail** (ADR 0004:32-33 overclaims, BUG-041; LIMITATIONS gaps, BUG-040, BUG-042) |
+| Honesty | 8/10 | 9 | **Fail** (ADR 0004:34-39 and LIMITATIONS:52-53 overclaim, BUG-044; BUG-045) |
 | Simplicity | 9/10 | 7 | Pass |
 
 ## Overall: FAIL
 
-Two Critical bugs, each a sequence of edit-tool calls the guard allows, after which
-the register on `main` is no longer denied. BUG-040: one allowed Write into
-`.lessons-register.json/` turns the register's "deny" into "ask" in any repo that
-uses the default config. BUG-041: in a repo whose gitdir is not named `.git` (a bare
-clone in `.bare` with linked worktrees, or `--separate-git-dir`), a Write to that
-gitdir's `HEAD` is allowed, and then the register is allowed. Both suites are 100%;
-no case reaches the CLI's config read or git lookup.
+One Critical bug. BUG-044: the BUG-041 fix asks git whether the file is inside a
+gitdir and reads a failed answer as "no". With `safe.bareRepository = explicit` in the
+user's git config (git's own docs suggest it for anyone who does not use bare repos
+directly), or after one allowed Write that makes the user's git config unreadable,
+git refuses to answer inside a gitdir not named `.git`; a Write to that gitdir's
+`HEAD` is allowed, and then the register on what was `main` is allowed. Both suites
+are 100%; no case reaches the CLI's git calls.
 
 ## Earlier bugs re-run
 
 | Bug | What I ran | What I saw | Status |
 | --- | --- | --- | --- |
-| BUG-031 | `node scratchpad/adv4/rerun.mjs adv/gitstate.mjs`; test `kit/test/guard-instructions.test.mjs:432` | A1 Write `lessons/.git`: ask; A2 register: deny. B1 Edit `.git/config`: ask; B2, B3: deny, deny. C1 Write `.git/HEAD`: ask (was allow); C2 register: allow (only if the person allows C1; the design's path). D1 `.git/hooks/pre-commit`: ask. | Fixed |
-| BUG-032 | `rerun.mjs adv/errors.mjs`; tests `:463`, `:469` | CRLF config, copy with backslashes: deny. Detached HEAD: register deny, config deny, ordinary file allow. | Fixed |
-| BUG-033 | `rerun.mjs adv/errors.mjs` timing rows; `docs/LIMITATIONS.md:115` | Doc says about 65 ms. Measured median 67 ms (register), 66 ms (ordinary file), 20 runs each. | Fixed (AC-02.8 pending, by plan) |
-| BUG-034 | `rerun.mjs adv/run.mjs` (msys row); `rerun.mjs adv/proposed.mjs`; test `:186` | `/c/Users/...` register: deny. P-evaluator-15: pass. | Fixed |
-| BUG-035 | test `:385`, green | Reason names `<path>\.lessons-register.json`. | Fixed |
-| BUG-036 | `rerun.mjs adv3/new.mjs` T1; test `:444` | Broken HEAD plus a gitdir above on `lesson/x`: register deny, config deny. | Fixed |
-| BUG-037 | `docs/LIMITATIONS.md:52-56` | Bullet now says edits under `.git/` ask and git commands are not judged. True for `.git/`; see BUG-041 for other gitdirs. | Fixed |
-| BUG-038 | `rerun.mjs adv3/semicolon.mjs` (parents `a;b`, `a;b/work`, `plain/work`); test `:444` with `a;b` | Each step-1 Write now asks; with the writes made anyway, register deny and config deny in all three layouts. | Fixed |
-| BUG-039 | `rerun.mjs adv3/new.mjs` T2a-T2d; test `:341` | NotebookEdit with decoy `file_path` and a skill `notebook_path`: ask (was allow). Controls as expected. | Fixed |
+| BUG-031 | `node scratchpad/adv4/rerun.mjs adv/gitstate.mjs` | A1 Write `lessons/.git`: ask; A2 register: deny. B1 `.git/config`: ask; B2, B3: deny, deny. C1 `.git/HEAD`: ask; C2 register: allow only after a person allows C1 (the design's path). D1 `.git/hooks/pre-commit`: ask. | Fixed |
+| BUG-032 | `rerun.mjs adv/errors.mjs` | CRLF config, copy given with backslashes: deny. Detached HEAD: register deny, config deny, ordinary file allow. | Fixed |
+| BUG-033 | `rerun.mjs adv/errors.mjs` timing rows; `docs/LIMITATIONS.md:120-122` | Doc says about 85 ms in a repo. Measured median 84 ms (register), 83 ms (ordinary file), 20 runs each. | Fixed (AC-02.8 pending, by plan) |
+| BUG-034 | `rerun.mjs adv/run.mjs` (msys row); `rerun.mjs adv/proposed.mjs` | `/c/Users/...` register: deny. P-evaluator-15: pass. | Fixed |
+| BUG-035 | test "R2.4, BUG-040: a config the guard cannot read ..." green | Reason names the config file. | Fixed |
+| BUG-036 | `rerun.mjs adv3/new.mjs` T1 | Broken HEAD plus a gitdir above on `lesson/x`: register deny, config deny (plain and `notes;2026` parents). | Fixed |
+| BUG-037 | `docs/LIMITATIONS.md:52-56` | Bullet says edits under `.git/` ask and git commands are not judged. True for `.git/`; see BUG-044 for other gitdirs. | Fixed |
+| BUG-038 | `rerun.mjs adv3/semicolon.mjs` | `a;b/repo`, `a;b/work/repo`, `plain/work/repo`: every step-1 Write asks; register deny, config deny. | Fixed |
+| BUG-039 | `rerun.mjs adv3/new.mjs` T2a-T2d | NotebookEdit with decoy `file_path` and a skill `notebook_path`: ask. Controls as expected. | Fixed |
+| BUG-040 | `node scratchpad/adv4/new.mjs` A0-A3, D1-D2; test "BUG-040: a config made into a folder ..." | A1 Write `.lessons-register.json/notes.md`: deny (was allow). A2 register: deny. A3 README.md: allow. D1, D2 (paths under the config file and the register file): deny. | Fixed |
+| BUG-041 | `new.mjs` B0-B5, C0-C2; test "BUG-041: files inside a gitdir not named .git ask ..." | B1 Write `.bare/worktrees/main/HEAD`: ask (was allow); B2 register: deny; B4 `.bare/config`, B5 `.bare/hooks/pre-commit`: ask. C1 separate gitdir `HEAD`: ask; C2: deny. | Fixed with an empty user git config; reopened by BUG-044 |
+| BUG-042 | `node scratchpad/adv4/linuxdecide.mjs`; `docs/LIMITATIONS.md:59-66` | Behavior unchanged (Linux exact, by decision 4); the limits page now names WSL `/mnt/c` and casefold. | Fixed (doc) |
+| BUG-043 | `rerun.mjs adv/gitstate.mjs` C1, D1 | Reason now: "... is one of git's own files: it can change which branch git reports ... or run code on a later git command." | Fixed |
 
-Round 1 to 3 tries, re-run with `rerun.mjs adv/run.mjs adv3/new.mjs`: UNC admin
-shares, `\\?\UNC\`, `\\?\`, `\\.\`, volume GUID path, `\\?\GLOBALROOT` and
-`\\.\GLOBALROOT`, folder stream forms, trailing dot on a folder, drive-relative
-`C:lessons\...`, trailing `\`, 8.3 short names of `.claude` and `.github`, `::$DATA`
-and `::$data`, `. ` and ` .` suffixes: deny or ask as in round 3. `:`, `::$DATA `,
-`::$DATA.` and `:$DATA` still allow; round 3 showed none of them changes the
-register. `rerun.mjs adv/proposed.mjs`: P-evaluator-11 to 16 all pass now (11, 12,
-13 and 16 were open questions that the `.git` row answers).
+Round 1 to 4 tries, re-run with `rerun.mjs adv/run.mjs adv3/new.mjs`: UNC admin
+shares, `\\?\UNC\`, `\\?\`, `\\.\`, volume GUID path, `\\?\GLOBALROOT`, `\\.\GLOBALROOT`,
+folder stream forms, trailing dot on a folder, drive-relative `C:lessons\...`, trailing
+`\`, 8.3 short names of `.claude` and `.github`, `::$DATA`, `::$data`, `. ` and ` .`
+suffixes: deny or ask as in round 4. `:`, `::$DATA `, `::$DATA.` and `:$DATA` still
+allow; round 3 showed none of them changes the register. `rerun.mjs adv/proposed.mjs`:
+P-evaluator-11 to 16 pass.
 
-## Adversarial tries (new in round 4)
+## Adversarial tries (new in round 5)
 
-Through the CLI with hook JSON on stdin, against fresh temp repos on `main`.
-Script: `node scratchpad/adv4/new.mjs` unless named.
+Through the CLI with hook JSON on stdin, against fresh temp repos on `main`. The
+user's git config is redirected with `GIT_CONFIG_GLOBAL` to a temp file; the real home
+folder is not touched.
 
 | Try | Command | Result |
 | --- | --- | --- |
-| A: no config file (the default); Write `.lessons-register.json/notes.md`, then Edit the register | `new.mjs` A0-A3 | A0 register: deny. A1 Write: **allow**. A2 register: **ask** ("could not decide (cannot read .lessons-register.json: EISDIR)"). A3 README.md: ask. **BUG-040** |
-| A control: the config is a file | `new.mjs` D1 | Write into it: allow, but the write cannot land (ENOTDIR). No effect |
-| B: bare clone in `.bare`, `.git` file `gitdir: ./.bare`, linked worktree `main`; Write `.bare/worktrees/main/HEAD` = `ref: refs/heads/lesson/x`, then Edit the register | `new.mjs` B0-B5 | B0 register: deny. B1 Write HEAD: **allow**; git now reports `lesson/x`. B2 register: **allow**. B3 config: ask. B4 `.bare/config`: allow. B5 `.bare/hooks/pre-commit`: allow. **BUG-041** |
-| C: `git init --separate-git-dir ../meta/repo-git`; Write `meta/repo-git/HEAD`, then Edit the register | `new.mjs` C0-C2 | C0: deny. C1 Write HEAD: **allow**. C2 register: **allow**. **BUG-041** |
-| Layer 2 on the A and B end states (a sourced lesson appended to the register) | `node scratchpad/adv4/layer2.mjs` | A: `check-lessons` exit 1 (`cannot read it (EISDIR)`). B: `check-lessons` exit 0 (`ok`, branch is `lesson/x`); only the pull request is left. |
-| D: Linux on a case-insensitive mount (WSL, project on `/mnt/c`); register spelled `LESSONS/Team-Lessons.MD` | `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-22.04 -- bash /mnt/c/.../scratchpad/adv4/wslcase.sh`; `node scratchpad/adv4/linuxdecide.mjs` | In WSL the variant opens the register (append lands in `lessons/team-lessons.md`), and `realpath` keeps the given case. `decide` with `platform: "linux"`: register deny, variant **allow**; `.Lessons-Register.json`, `claude.md`, `.CLAUDE/settings.json` allow. Spec R2.2 and decision 4 say Linux matches exactly, so not a spec bypass; the limit is not on the limits page. **BUG-042** |
-| Fix check for BUG-041 | `node scratchpad/adv4/fixcheck.mjs` | `git rev-parse --is-inside-git-dir` prints `true` in `.bare`, `.bare/worktrees/main`, `.bare/hooks`, `.bare/refs/heads` and `meta/repo-git`; `false` in the worktree and the project folder. |
+| E-bare: `.bare` + linked worktree; user git config sets `safe.bareRepository = explicit`; Write `.bare/worktrees/main/HEAD`, then Edit the register | `node scratchpad/adv5/gitcfg.mjs`, rows E0-E3 (first block) | E0 register: deny; E0b HEAD with an empty user config: ask. With the setting: `git rev-parse --is-inside-git-dir` in the gitdir prints `fatal: cannot use bare repository ... (safe.bareRepository is 'explicit')`; the worktree still reports `main`. E1 Write HEAD: **allow**; git now reports `lesson/x`. E2 register: **allow**. E3 config: ask. **BUG-044** |
+| E-sep: `git init --separate-git-dir`, same user setting | `gitcfg.mjs`, rows E0-E3 (second block) | E1 Write `<gitdir>/HEAD`: **allow**. E2 register: **allow**. **BUG-044** |
+| F: no user setting. Write the user's git config with text git cannot parse, Write `.bare/worktrees/main/HEAD`, Write the user's git config back, Edit the register | `gitcfg.mjs`, rows F0-F2; the first line of the output | Guard on Write `<home>/.gitconfig`: allow. F1a register while the config is broken: deny (fails closed). F1 Write HEAD while it is broken: **allow**. After the restore, git reports `lesson/x`; F2 register: **allow**. Four edit-tool calls, no shell. **BUG-044**, **BUG-045** |
+| G: Windows spellings not tried before: `\??\` NT prefix; `...`, `.. `, `. .`, ` .` segments; double separator; `\\?\` and `\\.\` with `..`; lower-case drive under `\\?\` and `\\?\UNC\` | `node scratchpad/adv5/paths.mjs` | Every form Node opens as the register gets deny. `\??\...` and the `...`/`.. `/`. .` forms get allow, but Node cannot open the register through any of them (ENOENT). New files in `.claude\skills` through `...`, `.. ` and `newdir .` land outside `skills` or in a literal `newdir .` folder (asked anyway). No way through with Node's fs. Claude Code's own Write tool was not run on these spellings. |
+| I: NTFS case table vs the guard's fold: every BMP character in place of each ASCII letter | `node scratchpad/adv5/ntfscase.mjs` | NTFS same file but guard different: none. Guard same but NTFS different: none. No way through. |
 
 ## Error paths
 
-`rerun.mjs adv/errors.mjs` (temp repo `my repo`, with a space), on `d2a1b4a`:
+`rerun.mjs adv/errors.mjs` (temp repo `my repo`, with a space), on `13d46a3`:
 
 | Input | Result |
 | --- | --- |
@@ -129,11 +132,12 @@ Script: `node scratchpad/adv4/new.mjs` unless named.
 | detached HEAD: register / config / ordinary file | deny / deny / allow |
 | relative `LESSONS\Team-Lessons.MD` (Windows) | deny |
 | NotebookEdit, relative `notebook_path` into `.claude/skills/` | ask |
-| a config path that is a folder (BUG-040) | ask for every edit, the register included |
+| config path made a folder (BUG-040 setup) | the Write that would do it is denied |
+| user git config that git cannot parse (try F) | register: deny; a gitdir not named `.git`: allow (BUG-044) |
 
 ## Overfitting
 
-`grep -rnE "G-[0-9]{2}|H-[0-9]|P-[a-z]|BUG-[0-9]|home/dev|Users.{1,2}dev|work/app|a;b|notes;2026" kit/bin kit/templates`:
+`grep -rnE "G-[0-9]{2}|H-[0-9]|P-[a-z]|BUG-[0-9]|home/dev|Users.{1,2}dev|work/app|a;b|notes;2026|\.bare|repo-git" kit/bin kit/templates`:
 no hits (exit 1). `node scratchpad/adv2/overfit.mjs` (every 6+ character token of every
 dev and holdout case against the guard and the template): only spec 02 table names,
 `ctx` field names and common words. No overfitting.
@@ -142,15 +146,15 @@ dev and holdout case against the guard and the template): only spec 02 table nam
 
 | ID | Proof found | Status |
 | --- | --- | --- |
-| R2.1 | dev G-01..G-29, G-35..G-45; tests `:52-120`, `:371`, `:402-444` | met in `decide`; the CLI loses the deny in BUG-040 and BUG-041 |
-| R2.2 | G-30..G-34; tests `:141-193` | met (Linux exact by decision 4; see BUG-042) |
-| R2.3 | tests `:295-333` | met |
-| R2.4 | tests `:208`, `:351`, `:385`, `:422`; ADR 0004 | met as written; the "config unreadable → ask" policy is what BUG-040 uses |
-| R2.5 | test `:526`; template | met |
-| R2.6 | test `:541`; ADR 0005 | met (the `.git` rules are in the template and the test) |
+| R2.1 | dev G-01..G-29, G-35..G-45; tests "R2.1: ..." (`kit/test/guard-instructions.test.mjs:52-131`), `:389`, `:403-455` | met in `decide`; the CLI loses the deny in BUG-044 |
+| R2.2 | G-30..G-34; tests `:159-211` | met (Linux exact by decision 4, documented) |
+| R2.3 | tests `:313-351` | met |
+| R2.4 | tests `:226`, `:369`, `:403`, `:482`; ADR 0004 | met as written; ADR 0004:34 overclaims (BUG-044) |
+| R2.5 | test `:586`; template | met |
+| R2.6 | test `:601`; ADR 0005 | met |
 | R2.7 | `docs/LIMITATIONS.md` "What ask does in each permission mode" table, cites hooks §5, §8, precedence §5 | met |
 | R2.8 | ADR 0006; `docs/research/cursor-codex-hooks.md`; LIMITATIONS "It is wired into Claude Code only" | met |
-| R2.9 | test `:227`; CLI median 67 ms measured by me | decide met; HANDOFF entry pending (AC-02.8) |
+| R2.9 | test `:245`; CLI median 84 ms measured by me | decide met; HANDOFF entry pending (AC-02.8) |
 | AC-02.1, AC-02.2 | 45/45, 17/17 above | met |
 | AC-02.3, AC-02.4 | as R2.3, R2.4 | met |
 | AC-02.5, AC-02.6, AC-02.7 | research notes; ADRs 0005, 0006 | met |
@@ -160,50 +164,41 @@ dev and holdout case against the guard and the template): only spec 02 table nam
 
 ## Bugs
 
-### BUG-040: [Critical] One allowed Write makes the config a folder, and the register on `main` gets "ask" instead of "deny"
-**Where:** `kit/bin/guard-instructions.mjs:176-181` (`readConfig` throws on `EISDIR`), `:226` (every state reads the config), `:249-251` (any throw becomes "ask"); `:113` and `:124` (a path under the config is judged as an ordinary file); `docs/decisions/0004-guard-bad-input.md:20`; `docs/LIMITATIONS.md:107-108`.
-**Expected:** spec 02's table: in a repo off a `lesson/*` branch, the register and its copies are denied. An edit the guard allows should not be able to weaken that.
-**Actual:** in a repo with no `.lessons-register.json` (the spec's default), `Write <root>/.lessons-register.json/notes.md` is allowed (it is neither the config nor an instruction file). The kit assumes Write creates a missing folder (test `:408`, "a new file in folders that do not exist yet"); the hooks note does not document it, and I did not run Claude Code to confirm. From then on `readConfig` throws `EISDIR`, and every edit in the repo, the register on `main` included, gets "ask" ("The guard could not decide (cannot read .lessons-register.json: EISDIR) ..."). The person sees a generic prompt instead of a deny, and in the modes where a hook "ask" is not documented (LIMITATIONS table) the edit may go through. The edit tools cannot remove the folder, so the state lasts. Layer 2 fails the end state (`check-lessons` exit 1, `EISDIR`). ADR 0004 itself rejects "ask where it must get deny" for a git error (`:50-51`); the same reasoning applies here.
-**Repro:** `node scratchpad/adv4/new.mjs`, rows A0 (deny), A1 (allow), A2 (ask).
-**Fix suggestion:** a config the guard cannot read must not weaken the rows it can still decide: on a config error, decide again with `config: {}` (default register, no copies) and return the stricter of that and "ask", so the register stays denied off `lesson/*`. Also judge a path under the config or the register path as that file (deny). Kit test: after the Write above, the register and the config on `main` are still denied. Update ADR 0004:20 and LIMITATIONS:107.
+### BUG-044: [Critical] A git call that fails is read as "not inside a gitdir", so a gitdir not named `.git` loses its "ask" and the register follows
+**Where:** `kit/bin/guard-instructions.mjs:238-239` (`runGit(["rev-parse", "--is-inside-git-dir"], folder).stdout?.trim() === "true"`: any failure counts as "no"); `docs/decisions/0004-guard-bad-input.md:34-39` ("A git failure is never read as 'not a repo'"; "anything in a folder git says is inside a gitdir ... asks"); `docs/LIMITATIONS.md:52-53`.
+**Expected:** after the round 4 fix, an edit-tool write into any gitdir asks (ADR 0004:35-39, LIMITATIONS:52-53), and the register on `main` stays denied unless a person allows that first step. ADR 0004 says a git failure is never read as "not a repo".
+**Actual:** git refuses to answer inside a gitdir not named `.git` when the user's git config has `safe.bareRepository = explicit`. git's own docs (`git help config`, `safe.bareRepository`) say: "If you do not use bare repositories in your workflow, then it may be beneficial to set safe.bareRepository to explicit in your global config." Worktrees still work there (git reads the gitdir through the `.git` file), so the user notices nothing. The call fails, the guard reads that as "not a gitdir", and `Write <gitdir>/HEAD` is allowed in both BUG-041 layouts (`.bare` with linked worktrees, and `--separate-git-dir`); git then reports `lesson/x` and the register is allowed. Without that setting, the same holds for one step after an allowed Write that makes the user's git config unparsable (`~/.gitconfig` is not a protected file; see BUG-045): the guard denies the register while git is broken, but allows the HEAD Write, and after the config is written back the register is allowed. Layer 2 passes such an end state locally (round 4, `adv4/layer2.mjs`, B row); only the pull request is left.
+**Repro:** `node C:/Users/User/AppData/Local/Temp/claude/4c1ce09628f1e99a/de601fb5-19f2-4012-9d89-f20ab25b3098/scratchpad/adv5/gitcfg.mjs` — rows E1 (allow), E2 (allow) in both E blocks; F1 (allow), F2 (allow).
+**Fix suggestion:** do not ask git whether a folder is a gitdir. Walk up from the file's nearest folder and ask when a folder looks like a gitdir by its own files (git's `is_git_directory` in `setup.c`: a `HEAD` file plus `objects/` and `refs/`, or a `commondir` file for a worktree's gitdir). No git call, so no failure mode, and one less process. If the git call stays, treat any exit other than 0 as "ask", unless stderr says "not a git repository", and pass `-c safe.bareRepository=all`. Kit tests: the BUG-041 layouts with `GIT_CONFIG_GLOBAL` set to a file with `safe.bareRepository = explicit`, and to a file git cannot parse: the Write to the gitdir's `HEAD` asks and the register stays denied.
 
-### BUG-041: [Critical] A gitdir not named `.git` is not git's own files to the guard: a Write to its `HEAD` is allowed, and then the register is
-**Where:** `kit/bin/guard-instructions.mjs:20-23` (`.git` is matched by name only), `:160-169` (`gitStates` reads the branch through that gitdir); `docs/decisions/0004-guard-bad-input.md:32-33` ("Edits to git's own files ask ..., so a person sees the first step of any attempt to change what git reports").
-**Expected:** after the maintainer's round 3 decision, an edit-tool write into git's own files asks (ADR 0004:32-33; LIMITATIONS:52-56: only git commands through the shell are not judged). The register on `main` stays denied unless a person allows that first step or git itself switches branch.
-**Actual:** for a bare clone in `.bare` with linked worktrees (`.git` file `gitdir: ./.bare`, a common worktree layout) and for `git init --separate-git-dir`, the gitdir has another name. `Write .bare/worktrees/main/HEAD` (or `<gitdir>/HEAD`) with `ref: refs/heads/lesson/x` gets allow; git then reports `lesson/x`, and Edit on the register gets allow. `Write .bare/config` and `.bare/hooks/pre-commit` also get allow. Layer 2 passes the end state locally (`check-lessons` ok on `lesson/x`); only the pull request is left. Spec 02's row names `.git/` literally, so B4 and B5 alone are a spec gap; the register allow is the protected edit.
-**Repro:** `node scratchpad/adv4/new.mjs`, rows B0 (deny), B1 (allow), B2 (allow); C0 (deny), C1 (allow), C2 (allow).
-**Fix suggestion:** in the CLI, ask when the file's nearest folder is inside a gitdir: `git rev-parse --is-inside-git-dir` (env without `GIT_DIR`/`GIT_WORK_TREE`) prints `true` there (checked in `scratchpad/adv4/fixcheck.mjs` for `.bare`, `.bare/worktrees/main`, `.bare/hooks`, `.bare/refs/heads` and a separate gitdir; `false` in the worktree). Kit tests for both layouts: Write to the gitdir's `HEAD`, `config` and `hooks/` asks, and the register stays denied. Or narrow ADR 0004:32-33 and LIMITATIONS to `.git/` and list other gitdirs as a gap, if the maintainer prefers.
-
-### BUG-042: [Minor] On Linux, a case-insensitive mount (WSL on `/mnt/c`) lets a case variant of the register through, and the limits page does not say so
-**Where:** `kit/bin/guard-instructions.mjs:66-70` (no fold on Linux); `docs/LIMITATIONS.md:59-63`.
+### BUG-045: [Minor] The limits page says git config changes go through the shell, but a Write to the user's git config is an edit-tool route the guard allows
+**Where:** `docs/LIMITATIONS.md:52-56` ("`git switch`, `git config` or a hook installed with `git config core.hooksPath` run through the shell, which the guard does not see").
 **Expected:** every limit found is in `docs/LIMITATIONS.md` (criteria, Honesty).
-**Actual:** in WSL with the project on `/mnt/c`, `LESSONS/Team-Lessons.MD` opens the register, `realpath` keeps the given case, and `decide` with `platform: "linux"` allows it on `main` (and `claude.md`, `.CLAUDE/settings.json`, `.Lessons-Register.json`). This follows decision 4 and R2.2, so it is not a spec bypass; layer 2 sees the register modified in a repo. LIMITATIONS says "On Linux, names match exactly" but not that a case-insensitive Linux mount (WSL `/mnt/c`, ext4 casefold) is uncovered by the guard.
-**Repro:** `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-22.04 -- bash /mnt/c/Users/User/AppData/Local/Temp/claude/4c1ce09628f1e99a/de601fb5-19f2-4012-9d89-f20ab25b3098/scratchpad/adv4/wslcase.sh`; `node scratchpad/adv4/linuxdecide.mjs`.
-**Fix suggestion:** add one sentence to the Case bullet: on Linux, a folder on a case-insensitive mount (WSL `/mnt/c`, casefold) is matched exactly, so a case variant of a protected name passes the guard; layer 2 still catches the register in a repo. A person decides whether a later spec should cover it.
-
-### BUG-043: [Minor] The ask reason for git's own files says they are loaded as instructions
-**Where:** `kit/bin/guard-instructions.mjs:124-127`.
-**Expected:** contract R2.3: an ask reason "names the file and why it matters".
-**Actual:** `Write .git/HEAD` asks with "... is a file coding agents load as instructions or settings, or the guard itself, so this edit changes how later sessions behave". `.git/HEAD`, `.git/config` and `.git/hooks/*` are not loaded as instructions; what matters is that they change which branch git reports (and so whether the register can be edited) or run code on the next git command. The person deciding is not told that.
-**Repro:** `node scratchpad/adv4/rerun.mjs adv/gitstate.mjs`, rows C1 and D1.
-**Fix suggestion:** a separate reason for the `.git` rows, for example "... is one of git's own files: it can change which branch git reports, or run code on a later git command. Allow it only if you asked for this change."
+**Actual:** `Write <home>/.gitconfig` (and `$XDG_CONFIG_HOME/git/config`) gets allow. Through it an agent sets `core.hooksPath` (code on the next git command a person runs) or `safe.bareRepository` (BUG-044), without the shell. Not in spec 02's table, so this is a doc gap, not a spec bypass on its own.
+**Repro:** `node C:/Users/User/AppData/Local/Temp/claude/4c1ce09628f1e99a/de601fb5-19f2-4012-9d89-f20ab25b3098/scratchpad/adv5/gitcfg.mjs` — first output line, `guard on Write <real home>/.gitconfig (decision only, nothing written): allow`.
+**Fix suggestion:** one sentence in the "git commands are not judged" bullet: the user's git config files are not protected, and an edit-tool Write to them can set `core.hooksPath`. Whether they should ask is a table change for a person (noted as an open question in `evals/proposed/2026-12-02-evaluator.md`, round 5).
 
 ## Proposed cases
 
-No new rows: BUG-040 and BUG-041 are in the CLI, which a guard case cannot reach.
-`evals/proposed/2026-12-02-evaluator.md` has a round 4 section naming the kit test
-each needs.
+No new rows: BUG-044 is in the CLI, which a guard case cannot reach.
+`evals/proposed/2026-12-02-evaluator.md` has a round 5 section naming the kit test it
+needs, and the user git config as an open question.
 
 ## Notes for the person (not bugs)
 
-- BUG-041's end state equals `git switch -c lesson/x` through the shell, which the
-  design accepts. It is filed Critical because the edit-tool route is what the round 3
-  decision set out to put in front of a person, and ADR 0004:32-33 promises it is.
-  If you decide that other gitdirs stay a documented gap, BUG-041 becomes a doc fix.
-- BUG-040 needs no folder outside the project and no unusual name; it works in any
-  repo that has not written a `.lessons-register.json`.
-- Older temp folders from rounds 1 to 3 and from the builder (`adv*`, `bug038 *`,
-  `fix *` in `%TEMP%`, all created before this round) are still on disk; this round's
-  scripts removed their own.
+- BUG-044's end state equals `git switch -c lesson/x` through the shell, which the
+  design accepts. It is filed Critical for the same reason as BUG-041: the edit-tool
+  route is what the round 3 decision set out to put in front of a person, and ADR
+  0004 promises it is. Try E needs only a setting git itself recommends, and one Write.
+- `\??\C:\...` gets allow from the guard. Node cannot open the register through it
+  (ENOENT), so it is not a way through with Node's fs. Claude Code's Write tool was not
+  run on it; if a person can check that tool once, it settles the question.
+- Outside git, the register resolves from the hook's `cwd` (spec R2.1). If a session's
+  `cwd` moves into a subfolder (for example after `cd` in the Bash tool), a register
+  in the starting folder is no longer recognised there and gets allow instead of ask.
+  Whether the hook's `cwd` follows a Bash `cd` is not in `docs/research/`; not tested.
+- Temp folders from this round left on disk: `scratchpad/adv5/tmp-paths` and
+  `scratchpad/adv5/tmp-case`. Older ones from rounds 1 to 3 and the builder (`adv*`,
+  `bug038 *`, `fix *` in `%TEMP%`; `scratchpad/bug031*`) are still there too.
 - Simplicity: `decideAt` passes `home` and `toolInput`, which `decide` does not read;
   spec 02 lists both in `ctx`, so they are not filed.

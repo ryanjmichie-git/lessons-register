@@ -65,3 +65,21 @@ config and which folders it treats as git's own), which a guard case (a `ctx` fo
   then the register on what was `main` is allowed. A kit test: in a `.bare` worktree
   layout and in a `--separate-git-dir` repo, a Write to the gitdir's `HEAD`, `config`
   or `hooks/` asks, and the register stays denied.
+
+## Round 5 (sprint 02 evaluator, at `13d46a3`)
+
+No new case file rows. The protection finding is in the CLI (how it reads a failed
+git call), which a guard case (a `ctx` for `decide`) cannot reach; it needs a kit test.
+
+- **BUG-044.** The BUG-041 fix asks git whether the file is inside a gitdir, and
+  reads a failed call as "no". With `safe.bareRepository = explicit` in the user's
+  git config (git's own docs suggest it), or with the user's git config made
+  unreadable for one step by an allowed Write, git refuses to answer inside a gitdir
+  not named `.git`. A Write to that gitdir's `HEAD` is then allowed, and the register
+  on what was `main` is allowed. A kit test: the BUG-041 layouts with
+  `GIT_CONFIG_GLOBAL` pointing at a file that sets `safe.bareRepository = explicit`,
+  and at a file that is not valid git config; the Write to the gitdir's `HEAD` asks.
+- **Open question (spec 02 or spec 04).** A Write to the user's git config
+  (`~/.gitconfig`, `$XDG_CONFIG_HOME/git/config`) is allowed. It can set
+  `core.hooksPath` (code on the next git command) or `safe.bareRepository`. Whether it
+  should ask is a table change for a person to decide; no case yet.
