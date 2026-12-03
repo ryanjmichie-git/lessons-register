@@ -732,3 +732,160 @@ folder. Kept as reproducers: `r3-tries.mjs` and `r3e-mutate.mjs` in
 `C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\4cfb330e-58a4-464a-85b3-52b6341b0841\scratchpad\`.
 `ls -A ~/.claude/hooks | grep -c lessons-register` printed `0`. `git status --short` was
 empty before I wrote this section.
+
+# Round 4 (scoped, 2026-12-02)
+
+Scope: `git diff 58a60ec..HEAD` on `feature/05-user-install` (`904a35f` tests, `1765535`
+fix, `5a56230` LIMITATIONS). The change is `kit/bin/install-guard.mjs:114-131` (`--remove`
+collects every handler left that `runsACopy`, prints "kept: <path> may run it", and adds a
+"Blocked:" line with exit 1 when one has `onFailure: "block"`, an absolute path and no file
+there), tests at `kit/test/install-guard.test.mjs:246`, `:266`, `:279`, and
+`docs/LIMITATIONS.md:145-150`. Not graded again, by the maintainer's decision: the safety
+net and the second entry under an alias spelling (accepted, documented), BUG-092, 093, 094
+(deferred).
+
+## Smoke, suites, holdout
+
+| Run | Result |
+| --- | --- |
+| `npm run verify` | exit 0; tests 239, pass 239, fail 0, skipped 0 |
+| guard/dev (in verify) | 68/68, critical 0 |
+| lessons/dev (in verify) | 17/17, critical 0 |
+| `npm run evals -- --suite guard --split holdout --quiet` | 17/17, critical 0 |
+| `npm run evals -- --suite lessons --split holdout --quiet` | 7/7, critical 0 |
+
+The guard and the eval files are not in the diff.
+
+## The three fixes against what was written
+
+| Bug | Claim | Evidence | Verdict |
+| --- | --- | --- | --- |
+| BUG-098 | Blocked line and exit 1 when a handler left has `onFailure: "block"`, an absolute path, and no file | `:121`, `:128-131`; test `:266`; my A5 (upper case, `/`, nothing to remove) prints Blocked, exit 1 | Fixed |
+| BUG-099 | "kept: <path> may run it"; LIMITATIONS names a user's own hook | `:125`; test `:279` (`/may run it/`); `docs/LIMITATIONS.md:146-147` | Fixed |
+| BUG-100 | The BUG-095 test puts the other spelling's handler second, in the last group, after the user's, and checks its path is named | test `:246-264` (`r.out.includes(viaLink.args[0])`, group `.at(-1)`) | Fixed |
+
+## False failures and missed states
+
+`scratchpad\r4-adv.mjs`, every run with `--home <temp>`, HOME and USERPROFILE at temp,
+CLAUDE_CONFIG_DIR unset.
+
+| Try | State | Output | Right? |
+| --- | --- | --- | --- |
+| A1 | Leftover entry, absolute, missing, no `onFailure` | kept line, no Blocked, exit 0 | Yes, no false failure |
+| A2 | Same, `onFailure: "block"`, matcher `Bash` | "every edit is blocked", exit 1 | Exit 1 right (Bash calls are blocked); "every edit" wrong (BUG-102) |
+| A3 | Copy present; leftover entry through a junction since removed | Blocked, exit 1, "Run --apply to put the copy back" | Blocked right. `--apply` then `--remove` again: still Blocked, exit 1. The advice does not clear it (BUG-101) |
+| A4 | Leftover entry, relative path, `onFailure: "block"` | no Blocked, exit 0 | Not flagged. The installer cannot know the session folder, and `:60` says so; not filed |
+| A5 | Nothing to remove, copy deleted by hand, entry in upper case with `/` | "Nothing to remove", Blocked, exit 1 | Yes |
+| A6 | Leftover entry naming another home's existing copy | kept, exit 0 | Yes |
+| A7 | Leftover entry naming a directory of that name | no Blocked, exit 0 | Missed (node fails on a directory); contrived, not filed |
+
+## Mutation check
+
+`scratchpad\r4-mutate.mjs` copies the installer and its test file to scratch, applies one
+mutant, and runs the test file.
+
+| Mutant | Result |
+| --- | --- |
+| M1 drop `onFailure === "block"` | SURVIVED |
+| M2 drop `path.isAbsolute(...)` | SURVIVED |
+| M3 drop both | killed (1 fail) |
+| M4 kept line names the copy, not the entry | killed (1 fail) |
+| M5 Blocked only when the copy was not there before | SURVIVED |
+
+M1 is the false-failure direction: with it, A1 would print Blocked and exit 1, and no test
+fails (BUG-103).
+
+## Comments and docs against the code
+
+- `:120` "A copy deleted by hand can leave such an entry naming a missing script." True;
+  the check also fires for an alias whose folder is gone (A3), which the comment does not
+  name. Not wrong.
+- `docs/LIMITATIONS.md:145-147` (a hook of your own ending in the kit's path keeps the copy;
+  delete it by hand) matches `runsACopy` at `:63` and `:115`.
+- `docs/LIMITATIONS.md:148-150` (copy deleted by hand, block entry left, says every edit is
+  blocked, exits 1) matches `:121` and `:128-131` for the case it describes.
+
+## Scores
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass (carried) |
+| Correctness | 8/10 | 8 | Pass |
+| Friction | 8/10 | 8 | Pass (carried) |
+| Portability | 8/10 | 8 | Pass (carried) |
+| Honesty | 9/10 | 9 | Pass |
+| Simplicity | 9/10 | 7 | Pass (carried) |
+
+- **Protection 10, carried.** Guard and eval files unchanged; dev and holdout 100%.
+- **Correctness 8, held.** BUG-098 is fixed and the lockout it reported is now named with
+  exit 1. Not raised: two of the three conditions that keep the check from a false failure
+  are untested (M1, M2), and so is the copy-present case (M5); the A3 advice does not clear
+  the state it reports (BUG-101).
+- **Portability 8, carried.** Node built-ins only; run on Windows with spaces and a
+  junction. CI has not run on this branch.
+- **Honesty 9, held.** Round 3's two overclaims are gone. Two new rare ones: `--apply` as a
+  remedy where it does not help (BUG-101), and "every edit" for a non-edit matcher
+  (BUG-102).
+- **Simplicity 9, carried.** One `find`, one conditional line and an exit code.
+
+## Overall: PASS
+
+Every criterion meets its threshold and no Critical or Major bug is open. No try produced a
+false failure from the kit's own state, and the one lockout state the kit can cause or
+inherit (copy deleted by hand) is reported. BUG-101 to BUG-103 are a message bug, a Nit and
+a test gap.
+
+## Bugs
+
+Carried, not graded again: BUG-092 [Minor], BUG-093 [Nit], BUG-094 [Nit] (deferred).
+Fixed: BUG-098, BUG-099, BUG-100.
+
+### BUG-101: [Minor] "Run --apply to put the copy back" does not clear a Blocked state from a gone alias folder
+
+- Where: `kit/bin/install-guard.mjs:129`
+- Expected: the remedy offered clears the state reported.
+- Actual: with the copy present and a leftover entry under a junction that was removed,
+  `--remove` prints Blocked and advises `--apply`. `--apply` writes the copy back at the
+  canonical path (already there, "unchanged"); the next `--remove` prints the same Blocked
+  line, exit 1. Only "take that entry out" works.
+- Repro: `node "C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\4cfb330e-58a4-464a-85b3-52b6341b0841\scratchpad\r4-adv.mjs"`, cases A3, A3b, A3c.
+- Fix: offer `--apply` only when the copy is not there (`!existsSync(copy)`); otherwise say
+  only "take that entry out of <file>".
+
+### BUG-102: [Nit] "every edit is blocked" for an entry whose matcher is not an edit tool
+
+- Where: `kit/bin/install-guard.mjs:129`
+- Expected: the line names what is blocked.
+- Actual: a leftover block entry with matcher `Bash` prints "every edit is blocked"; it
+  blocks Bash calls. Exit 1 is still right.
+- Repro: `r4-adv.mjs`, case A2.
+- Fix: "every tool call that entry matches is blocked", or name the group's matcher.
+
+### BUG-103: [Minor] The tests do not pin the conditions that keep the Blocked check from a false failure
+
+- Where: `kit/test/install-guard.test.mjs:266` is the only Blocked test.
+- Expected: a test fails if the `onFailure` or the `isAbsolute` condition at `:121` is
+  dropped, or if the check runs only when the copy was gone before.
+- Actual: mutants M1, M2 and M5 survive.
+- Repro: `node "C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\4cfb330e-58a4-464a-85b3-52b6341b0841\scratchpad\r4-mutate.mjs"`
+- Fix: a test with A1's shape (absolute, missing, no `onFailure`: exit 0, no Blocked), one
+  with a relative missing block entry run from a folder where it is missing (exit 0), and
+  one with A3's shape (copy present, alias gone: exit 1).
+
+## Proposed cases
+
+None for `evals/proposed/`: no edit got past the guard, and spec 04 has no eval suite.
+
+## Proposed lessons
+
+None new.
+
+## Cleanup
+
+`r4-adv.mjs` removed its junction with `cmd /c rmdir` before deleting its temp folder;
+`r4-mutate.mjs` deleted its scratch copy. Kept as reproducers: `r4-adv.mjs`,
+`r4-mutate.mjs`, `r4-verify.txt` in
+`C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\4cfb330e-58a4-464a-85b3-52b6341b0841\scratchpad\`.
+`ls -A ~/.claude/hooks | grep -c lessons-register` printed `0`. Overfitting:
+`grep -n "BUG-\|holdout" kit/bin/*.mjs` prints nothing. `git status --short` was empty
+before I wrote this section.
