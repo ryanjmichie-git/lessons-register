@@ -252,7 +252,7 @@ test("BUG-108: UTF-16 or UTF-32 without a BOM, or a NUL byte in UTF-8, is not UT
     "AGENTS.md": Buffer.from(text, "utf16le").swap16(),
     ".claude/rules/a.md": Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, "utf16le")]),
     ".claude/rules/b.md": utf32le,
-    ".claude/rules/c.md": Buffer.concat([Buffer.from("# Rules"), Buffer.from([0x00]), Buffer.from(" do x\n")]),
+    ".claude/rules/c.md": Buffer.from(`# Rules${ch(0)} do x\n`),
   });
   const r = check(dir);
   assert.equal(r.code, 1, r.out);
