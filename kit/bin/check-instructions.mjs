@@ -81,6 +81,30 @@ function read(path, file) {
   return hidden(bytes.toString("utf8"), file);
 }
 
+// With a working-tree-encoding attribute, git stores one text and checks out other
+// bytes, so what CI reads is not what was committed; some encodings of it are also
+// valid UTF-8 with no NUL. A problem per file that has one, or a string when git fails.
+function workingTreeEncodings(root, files) {
+  if (files.length === 0) return [];
+  const r = spawnSync("git", ["check-attr", "--stdin", "-z", "working-tree-encoding"], {
+    cwd: root,
+    input: files.map((file) => `${file}\0`).join(""),
+    encoding: "utf8",
+    maxBuffer: Infinity,
+    env: GIT_ENV,
+  });
+  if (r.status !== 0) return `check-instructions: git could not read the files' attributes: ${(r.stderr ?? "").trim()}`;
+  const fields = r.stdout.split("\0");
+  const problems = [];
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const [file, , value] = fields.slice(i, i + 3);
+    if (value !== "unspecified" && value !== "unset") {
+      problems.push(`${file}: .gitattributes gives it working-tree-encoding=${value}, so git checks out other bytes than it stores, and this check cannot judge the text. Remove the attribute for this file.`);
+    }
+  }
+  return problems;
+}
+
 function run(folder) {
   if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return { problems: [`check-instructions: ${folder} does not exist or is not a folder.`] };
   const top = git(folder, ["rev-parse", "--show-toplevel"]);
@@ -108,7 +132,9 @@ function run(folder) {
   const files = [...new Set(listed.stdout.split("\0").filter(Boolean))]
     .flatMap(throughLinks)
     .filter((file) => protectedFile(file) && statSync(join(root, file), { throwIfNoEntry: false })?.isFile());
-  return { files, problems: files.flatMap((file) => read(join(root, file), file)) };
+  const encodings = workingTreeEncodings(root, files);
+  if (typeof encodings === "string") return { problems: [encodings] };
+  return { files, problems: [...encodings, ...files.flatMap((file) => read(join(root, file), file))] };
 }
 
 function main() {

@@ -65,9 +65,10 @@ does not see them, and an agent reads them
 (`docs/research/github-codeowners-protection.md`, section 10). A whole emoji, such as
 a family joined with U+200D or a flag spelled in tags, passes. It also fails on
 control characters other than tab, line feed and carriage return: an escape code can
-hide text in a terminal. A protected file that is not UTF-8 text (not valid UTF-8, or
-holding a NUL byte, as UTF-16 does) fails too, binary files included, since the check
-cannot read it as an agent might. Each problem is one line:
+hide text in a terminal. It reads each file as UTF-8: a protected file that is not
+valid UTF-8, holds a NUL byte, or has a `.gitattributes` `working-tree-encoding` fails
+too, binary files included. What it does not catch: `docs/LIMITATIONS.md`, "GitHub
+layer". Each problem is one line:
 
 ```
 CLAUDE.md:2:18: U+202E RIGHT-TO-LEFT OVERRIDE is invisible and can hide or reorder the text an agent reads. Delete it.

@@ -333,14 +333,15 @@ GitHub layer (`docs/github-setup.md`):
   (`Default_Ignorable_Code_Point`), not look-alikes: a Cyrillic `а` for a Latin `a`
   passes, and so does U+2028. It fails on legitimate uses outside an emoji: U+200C in
   Persian or Indic text, a soft hyphen, U+034F in Hebrew.
-- **Every protected file must be UTF-8 text** (BUG-104, BUG-108): a file that is not
-  valid UTF-8 or holds a NUL byte fails, because the check cannot read it as an agent
-  might. That covers UTF-16 and UTF-32 with or without a BOM, Latin-1, and a
-  `.gitattributes` `working-tree-encoding` that checks a file out as one of them. So
-  does a binary file in a protected folder, such as an image or a font under
-  `.claude/skills/<name>/`: keep it outside the folders agents load. A control
-  character other than tab, line feed and carriage return fails too, a form feed
-  included.
+- **The check reads every protected file as UTF-8** (BUG-104, BUG-108, BUG-109). A
+  file that is not valid UTF-8 or holds a NUL byte fails, and so does one with a
+  `.gitattributes` `working-tree-encoding`, since git then checks out other bytes than
+  it stores. A file saved in another encoding whose bytes are also valid UTF-8 with no
+  NUL (UTF-16 of text with no ASCII in it, UTF-7) is judged as that UTF-8: a tool that
+  reads it in its own encoding could see a character the check did not. A binary file
+  in a protected folder, such as an image or a font under `.claude/skills/<name>/`,
+  fails: keep it outside the folders agents load. A control character other than tab,
+  line feed and carriage return fails too, a form feed included.
 - **check-instructions sees only files git lists** (red-team F3, F5, F8,
   `evals/proposed/2026-12-03-ci.md`). An ignored `CLAUDE.local.md` or
   `.claude/settings.local.json` is never checked, though the guard asks before an
