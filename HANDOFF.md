@@ -2,9 +2,10 @@
 
 Date: 2026-12-03. Sprint 06 (spec 06, GitHub enforcement) built: red-team, then
 evaluator rounds 1 PASS, 2 FAIL, 3 FAIL, 4 FAIL, 5 PASS (2 to 5 scoped). Pull request
-#7 merged earlier today (`10b63ab`, main CI green on both legs, run 47043345905).
-Branch `feature/06-github-enforcement`, made from `10b63ab`: 27 commits plus this
-handoff, not pushed. Claude Code 2.1.334 (`claude --version`), Windows 11, Node 24.
+#8 merged by Claude at the maintainer's request (`a6c9a57`), CI green on all three OS
+(run 47124788389; `harness/sprint-06-eval.md`, "CI evidence"). This update is on
+`feature/07-docs`, made from `a6c9a57`; not pushed. Pull request #7 merged earlier
+today (`10b63ab`). Claude Code 2.1.334 (`claude --version`), Windows 11, Node 24.
 
 ## Built
 
@@ -18,7 +19,9 @@ handoff, not pushed. Claude Code 2.1.334 (`claude --version`), Windows 11, Node 
 - `c2ff399` round 2 FAIL (BUG-108 Critical). `135129d`, `a7c61bc`, `4a6d26f`: NUL bytes fail; control characters but tab, LF and CR fail.
 - `342ec75` round 3 FAIL (BUG-109 Critical). `d6f9896`, `4eae444`: a `working-tree-encoding` attribute on a protected file fails.
 - `97bd7f3` round 4 FAIL (BUG-110 Critical, 111, 112 Minor). `aaadf93`, `5f75ade`: the attribute is asked at the file's path and at its real path.
-- `6dd3b5b` round 5 PASS.
+- `6dd3b5b` round 5 PASS; `9a62f32` handoff.
+- `fc6e234` test: BUG-014's variant test sets `core.precomposeunicode false`; the first macOS leg (run 47123130540) failed there because git on macOS precomposed the test's decomposed path.
+- On `feature/07-docs`: the CI evidence in `harness/sprint-06-eval.md`; LIMITATIONS' macOS lines say what the macOS leg now runs.
 
 Commit messages that are wrong (history not rewritten):
 
@@ -91,9 +94,9 @@ evaluator run went over its budget.
 
 ## What's next
 
-1. Ask, then push `feature/06-github-enforcement` and open the pull request. CI must be green on windows-latest, ubuntu-latest and macos-latest; compare the macOS job time with Windows (D2) and drop macOS from both workflows and the AC-06.1 test if it is slower.
-2. After the merge, AC-06.3: the maintainer makes a throwaway branch from `main` and commits an edit to `lessons/team-lessons.md` by hand (the guard denies an agent's edit there by design). Claude pushes it (ask), opens a draft pull request, records that `check-lessons` fails on each leg, closes it and deletes the branch (ask).
-3. D6, with the maintainer's OK: run `docs/github-setup.md`'s `gh api -X PUT` on this repo's `main`, record the output and the `required_status_checks` GET, and drop "The command has not been run against a repository yet" from the doc.
+1. Done: pull request #8 merged (`a6c9a57`); CI green on all three OS at `fc6e234`; macOS (1m11s) is faster than Windows (4m18s), so it stays (D2). Its first attempt waited 15 minutes for a GitHub macOS runner and was cancelled; a re-run passed.
+2. AC-06.3: the maintainer makes a throwaway branch from `main` and commits an edit to `lessons/team-lessons.md` by hand (the guard denies an agent's edit there by design). Claude pushes it (ask), opens a draft pull request, records that `check-lessons` fails on each leg, closes it and deletes the branch (ask).
+3. D6, with the maintainer's OK: run `docs/github-setup.md`'s `gh api -X PUT` on this repo's `main`, record the output and the `required_status_checks` GET, and drop "The command has not been run against a repository yet" from the doc. Decide first whether `verify (macos-latest)` is required: a GitHub macOS outage would then block every merge.
 4. Sprint 7 (spec 07, docs and release): README rewrite, `docs/GUARDING-INSTRUCTION-FILES.md`, LIMITATIONS in three parts, docs-reviewer PASS; ask the maintainer about R7.4 and R7.6 first.
 5. The maintainer's manual checks: AC-04.3 (not run as of 2026-12-03) and AC-05.5; record dates here.
 6. Carried: BUG-089 class (a device-path rule needs a spec 02 decision); the guard's symlink gap (LIMITATIONS); BUG-092, 093, 094, 101, 102, 103, 105, 106, 107; the flaky Stop gate test (`kit/test/stop-verify.test.mjs:296`); promoting proposed cases; housekeeping of temp folders.

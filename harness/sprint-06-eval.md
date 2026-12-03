@@ -476,3 +476,27 @@ Scenarios (temp folders, Windows 11, core.ignorecase true), `node kit/bin/check-
 Gate: `npm run verify` exit 0, 267 tests pass, 0 skipped; guard/dev 68/68, lessons/dev 17/17.
 Holdout (`--suite all --split holdout --quiet`): guard 17/17, lessons 7/7, critical 0.
 `kit/bin/check-instructions.mjs` was mutated twice and restored from a byte copy; `git status` clean before this section was added.
+
+## CI evidence (main session, after the approved push), 2026-12-03
+
+Pull request #8, merged as `a6c9a57`.
+
+| Run | Commit | windows-latest | ubuntu-latest | macos-latest |
+| --- | --- | --- | --- | --- |
+| 47123130540 | `9a62f32` | pass, 3m49s | pass, 47s | **fail**, 48s: BUG-014's variant test in `kit/test/check-lessons.test.mjs` |
+| 47124788389 | `fc6e234` | pass, 4m18s | pass, 39s | first attempt cancelled: "The job was not acquired by Runner of type hosted even after multiple attempts" (GitHub: macOS arm64 capacity); re-run: pass, 1m11s |
+
+Per leg at `fc6e234`: windows 267 pass, 0 skipped; ubuntu 255 pass, 12 skipped; macOS
+258 pass, 9 skipped. Each leg: `check-lessons: ok`, `check-instructions: ok (17
+instruction files)`, guard/dev 68/68, lessons/dev 17/17.
+
+- **First macOS failure:** git on macOS precomposes a decomposed path by default
+  (`core.precomposeunicode`), so the test's NFD variant of `docs/Équipe.md` became the
+  copy's own spelling. The check still failed the branch (exit 1) and named the copy.
+  `fc6e234` sets `core.precomposeunicode false` in that test's repo, as it already
+  sets `core.ignorecase false`: the scenario changed, not the assertion. The test is
+  from sprint 01; no macOS leg had run it before.
+- **D2:** macOS (1m11s) is faster than Windows (4m18s), so it stays in the matrix.
+- **Not yet closed:** AC-06.3 and D6. A required `verify (macos-latest)` check would
+  block every merge while GitHub has no macOS runner, as in run 47124788389's first
+  attempt; D6 should weigh that.

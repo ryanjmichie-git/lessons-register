@@ -384,9 +384,10 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
   after `actions/checkout` with `fetch-depth: 0` on a pull request, or whether HEAD
   is detached on a push (`docs/research/github-actions-refs.md`, sections 4 and 5).
   The first pull request run of the lesson check will show it.
-- **macOS.** No test or CI leg runs there. Path case should behave as on Windows,
-  because the default macOS disk also ignores case; that is not tested. The guard's
-  macOS rules are tested only through `decide`, with paths written by hand.
+- **macOS.** A CI leg runs on `macos-latest` since sprint 6 (run 47124788389: 258
+  tests pass, the 9 Windows-only tests skip), including the three that need a disk
+  that ignores case. The guard's Unicode-form rule is tested only through `decide`,
+  with paths written by hand. No one has used the kit on a Mac.
 - **The "Not documented" rows above.** A person checks them once in a real session
   (a temp folder, the template, one CLAUDE.md edit in default, acceptEdits and
   bypassPermissions) and records the result in HANDOFF.md.
@@ -396,8 +397,8 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
 - **The Stop gate's messages.** The docs say `systemMessage` is shown to the user, but
   the Stop section does not say so for Stop in particular
   (`docs/research/claude-code-stop-hook.md` §2). A person checks once that the "repo
-  is red" message shows in a real session. The gate's timeout test runs on Windows
-  and Linux (CI); macOS is not tested.
+  is red" message shows in a real session. The gate's timeout test runs on Windows,
+  Linux and macOS (CI).
 - **Cursor's side of the loading.** Every Cursor fact comes from docs.grok.com
   (Cursor's desktop app is now called Grok Build), read through a tool that returns
   processed text (`docs/research/tool-loading.md`, GROK-HOST). That Cursor loads the
