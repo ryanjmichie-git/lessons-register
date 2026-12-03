@@ -55,7 +55,11 @@ function readSettings(file) {
 const entryFor = (copy) => ({ matcher: "Edit|Write|NotebookEdit", hooks: [{ type: "command", command: "node", args: [copy], onFailure: "block" }] });
 // Windows and macOS disks ignore case by default: c:\Users and C:\Users are one folder.
 const pathKey = (p) => (process.platform === "win32" || process.platform === "darwin" ? path.resolve(p).toLowerCase() : path.resolve(p));
-const isKit = (handler, copy) => typeof handler?.args?.[0] === "string" && pathKey(handler.args[0]) === pathKey(copy);
+// Only an absolute path: Claude Code runs a relative one from the session's folder.
+const isKit = (handler, copy) => typeof handler?.args?.[0] === "string" && path.isAbsolute(handler.args[0]) && pathKey(handler.args[0]) === pathKey(copy);
+// A handler that may run the copy through another spelling of its folder (a junction, an
+// 8.3 name, \\?\): every copy's path ends this way.
+const runsACopy = (handler) => typeof handler?.args?.[0] === "string" && handler.args[0].replaceAll("\\", "/").toLowerCase().endsWith("hooks/lessons-register/guard-instructions.mjs");
 const hasKit = (group, copy) => Array.isArray(group?.hooks) && group.hooks.some((handler) => isKit(handler, copy));
 
 // The PreToolUse groups without the kit's handlers; a group left with none is dropped.
@@ -101,19 +105,22 @@ function run(argv) {
   };
   const lines = [];
 
-  // The entry never names a missing script (with onFailure "block", that would block
-  // every edit): --apply writes the copy before the entry, --remove the other way round.
+  // An entry must never name a missing script (with onFailure "block", that would block
+  // every edit): --apply writes the copy before the entry; --remove writes the settings
+  // first, and keeps the copy while any handler left may still run it.
   if (mode === "remove") {
     const hadCopy = existsSync(copy);
     save();
-    if (hadCopy) {
+    const runner = (after.hooks?.PreToolUse ?? []).flatMap((group) => (Array.isArray(group?.hooks) ? group.hooks : [])).find(runsACopy);
+    const deleted = hadCopy && !runner;
+    if (deleted) {
       rmSync(copy);
       if (readdirSync(path.dirname(copy)).length === 0) rmdirSync(path.dirname(copy));
     }
     lines.push(
-      hadCopy || changed ? "Removed the guard." : "Nothing to remove.",
+      deleted ? "Removed the guard." : changed ? "Removed the entry." : "Nothing to remove.",
       `Config folder: ${config} (${from})`,
-      `Guard: ${copy} (${hadCopy ? "removed" : "not there"})`,
+      `Guard: ${copy} (${!hadCopy ? "not there" : deleted ? "removed" : `kept: ${runner.args[0]} still runs it`})`,
       `Settings: ${file} (${changed ? "entry removed" : "no entry"})`,
     );
   } else {
