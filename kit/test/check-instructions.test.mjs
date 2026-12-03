@@ -300,6 +300,31 @@ test("BUG-109: UTF-16 text with no NUL byte, checked out through working-tree-en
   assert.match(r.out, /^CLAUDE\.md: \.gitattributes gives it working-tree-encoding=UTF-16LE/m);
 });
 
+test("BUG-110: an attribute on a symlinked folder's target path fails the file loaded through the link", (t) => {
+  const dir = repo(t, { ".gitattributes": "shared/** working-tree-encoding=UTF-16LE\n", "shared/x/SKILL.md": "name: x\n" });
+  mkdirSync(join(dir, ".claude"));
+  try {
+    symlinkSync(join("..", "shared"), join(dir, ".claude", "skills"), "dir");
+  } catch (error) {
+    if (error.code === "EPERM") return t.skip("this system cannot make a symlink");
+    throw error;
+  }
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^\.claude\/skills\/x\/SKILL\.md: \.gitattributes gives shared\/x\/SKILL\.md working-tree-encoding=UTF-16LE/m);
+});
+
+test("BUG-112: when git cannot read the attributes, the check fails and says so", (t) => {
+  const dir = repo(t, { "CLAUDE.md": "# Rules\n" });
+  const env = { GIT_ATTR_SOURCE: "no-such-tree" };
+  if (spawnSync("git", ["check-attr", "working-tree-encoding", "--", "CLAUDE.md"], { cwd: dir, env: { ...process.env, ...env } }).status === 0) {
+    return t.skip("this git ignores GIT_ATTR_SOURCE");
+  }
+  const r = check(dir, [dir], env);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^check-instructions: git could not read the files' attributes: /m);
+});
+
 test("R6.4: control characters other than tab, line feed and carriage return fail, one line each", (t) => {
   const esc = ch(0x1b);
   const dir = repo(t, { "CLAUDE.md": `a${esc}[8mhidden${esc}[0m\r\nb${ch(0x08)}\nc${ch(0x85)}\n\td${ch(0x0c)}\n` });
