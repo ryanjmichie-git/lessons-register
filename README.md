@@ -40,9 +40,35 @@ npm run verify     # harness check, tests, graduated eval suites
 npm run evals      # all eval suites (exit 3 until the kit exists)
 ```
 
+## User-profile setup
+
+Puts the guard in front of instruction files in every folder: your own `~/.claude`,
+workspace folders without git, and every repo. Needs Node 24 and Claude Code 2.1.295
+or later (the entry sets `onFailure`, which older versions do not document). The same
+three commands work in PowerShell, cmd and Git Bash on Windows, and on macOS and Linux:
+
+```
+git clone https://github.com/ryanjmichie-git/lessons-register
+node lessons-register/kit/bin/install-guard.mjs
+node lessons-register/kit/bin/install-guard.mjs --apply
+```
+
+The first run is a dry run: it shows what would change and writes nothing. `--apply`
+copies the guard to `%USERPROFILE%\.claude\hooks\lessons-register\` (`~/.claude/...`
+on macOS and Linux, or under `CLAUDE_CONFIG_DIR` if you set it), backs up
+`settings.json` beside it with a timestamp, and adds one PreToolUse entry. The clone
+can move or go afterwards. Run `--apply` again after you update the kit; `--remove`
+takes the entry and the copy out and keeps the backups. Limits:
+`docs/LIMITATIONS.md`, "User-level install".
+
 ## Manual checks
 
 A person runs each once on a real machine and records the date in `HANDOFF.md`.
+
+- **The user-level install (AC-04.3).** After `--apply`, make an empty folder outside
+  any git repo, start Claude Code in it, and ask it to create a CLAUDE.md there. Expect
+  a permission prompt whose reason says the file is one "coding agents load as
+  instructions or settings". Answer no; the file must not exist afterwards.
 
 - **The propose-lesson skill (AC-05.5).** In a repo with the skill at
   `.claude/skills/propose-lesson/` and a clean working tree, start a fresh Claude Code
