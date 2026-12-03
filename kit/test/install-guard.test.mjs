@@ -243,29 +243,50 @@ test("BUG-090: two spellings of one config folder share one entry, and --remove 
   assert.equal(existsSync(copyPath(config(h))), false);
 });
 
-test("BUG-095: --remove keeps the copy while an entry under another spelling of the folder still runs it", () => {
+test("BUG-095: --remove keeps the copy while an entry under another spelling of the folder may still run it", () => {
+  const h = home();
+  const link = `${h} link`;
+  symlinkSync(h, link, "junction");
+  // The other spelling's handler sits second, in the last group, after the user's own.
+  const viaLink = entry(copyPath(config(link))).hooks[0];
+  const mine = { type: "command", command: "my-check" };
+  writeSettings(h, { ...OTHER, hooks: { ...OTHER.hooks, PreToolUse: [...OTHER.hooks.PreToolUse, { matcher: "Edit|Write", hooks: [mine, viaLink] }] } });
+  assert.equal(install(["--apply", "--home", h]).code, 0);
+  const r = install(["--remove", "--home", h]);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(existsSync(copyPath(config(h))), "the entry left may still run the copy");
+  assert.ok(r.out.includes(viaLink.args[0]), r.out);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse.at(-1), { matcher: "Edit|Write", hooks: [mine, viaLink] });
+  const again = install(["--remove", "--home", link]);
+  assert.equal(again.code, 0, again.out);
+  assert.equal(existsSync(copyPath(config(h))), false);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse.at(-1), { matcher: "Edit|Write", hooks: [mine] });
+});
+
+test("BUG-098: when the copy is gone and an entry left still names it, --remove says every edit is blocked and exits 1", () => {
   const h = home();
   const link = `${h} link`;
   symlinkSync(h, link, "junction");
   assert.equal(install(["--apply", "--home", h]).code, 0);
   assert.equal(install(["--apply", "--home", link]).code, 0);
-  const r = install(["--remove", "--home", link]);
-  assert.equal(r.code, 0, r.err);
-  assert.deepEqual(readSettings(h).hooks.PreToolUse, [entry(copyPath(config(h)))]);
-  assert.ok(existsSync(copyPath(config(h))), "the entry left still runs the copy");
-  assert.match(r.out, /kept/);
-  assert.equal(install(["--remove", "--home", h]).code, 0);
-  assert.deepEqual(readSettings(h), {});
-  assert.equal(existsSync(copyPath(config(h))), false);
+  rmSync(copyPath(config(h)));
+  const r = install(["--remove", "--home", h]);
+  assert.equal(r.code, 1, r.out);
+  assert.ok(r.out.includes(copyPath(config(link))), r.out);
+  assert.match(r.out, /every edit is blocked/);
 });
 
-test("BUG-096: a user's handler with a relative path is never taken as the kit's", () => {
+test("BUG-096, BUG-099: a user's handler with a relative path is never taken as the kit's, and only may run the copy", () => {
   const h = home();
   const mine = { matcher: "Bash", hooks: [{ type: "command", command: "node", args: [join("hooks", "lessons-register", "guard-instructions.mjs")] }] };
   writeSettings(h, { hooks: { PreToolUse: [mine] } });
   const r = spawnSync(process.execPath, [INSTALL, "--apply", "--home", h], { cwd: config(h), encoding: "utf8", env: env() });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(readSettings(h).hooks.PreToolUse, [mine, entry(copyPath(config(h)))]);
+  const removed = install(["--remove", "--home", h]);
+  assert.equal(removed.code, 0, removed.out);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse, [mine]);
+  assert.match(removed.out, /may run it/);
 });
 
 test("R4.4: --remove with nothing installed says so and writes nothing", () => {
