@@ -53,7 +53,9 @@ function readSettings(file) {
 }
 
 const entryFor = (copy) => ({ matcher: "Edit|Write|NotebookEdit", hooks: [{ type: "command", command: "node", args: [copy], onFailure: "block" }] });
-const isKit = (handler, copy) => Array.isArray(handler?.args) && handler.args[0] === copy;
+// Windows and macOS disks ignore case by default: c:\Users and C:\Users are one folder.
+const pathKey = (p) => (process.platform === "win32" || process.platform === "darwin" ? path.resolve(p).toLowerCase() : path.resolve(p));
+const isKit = (handler, copy) => typeof handler?.args?.[0] === "string" && pathKey(handler.args[0]) === pathKey(copy);
 const hasKit = (group, copy) => Array.isArray(group?.hooks) && group.hooks.some((handler) => isKit(handler, copy));
 
 // The PreToolUse groups without the kit's handlers; a group left with none is dropped.

@@ -190,7 +190,7 @@ test("R4.2: a backup never overwrites an earlier one", () => {
   const earlier = join(config(h), "settings.json.2026-01-01T00-00-00-000Z.bak");
   writeFileSync(earlier, "an earlier backup\n");
   const freeze = `data:text/javascript,${encodeURIComponent('Date.prototype.toISOString = () => "2026-01-01T00:00:00.000Z";')}`;
-  const r = spawnSync(process.execPath, ["--import", freeze, INSTALL, "--apply", "--home", h], { encoding: "utf8", env: env() });
+  const r = spawnSync(process.execPath, [`--import=${freeze}`, INSTALL, "--apply", "--home", h], { encoding: "utf8", env: env() });
   assert.equal(r.status, 1, r.stdout);
   assert.equal(readFileSync(earlier, "utf8"), "an earlier backup\n");
   assert.deepEqual(readSettings(h), OTHER);
