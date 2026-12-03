@@ -520,3 +520,44 @@ Each leg printed:
 lessons/team-lessons.md: changed on branch "throwaway/ac-06-3". This file changes only on a lesson/* branch: propose lessons through the propose-lesson skill, and a person approves the pull request.
 ##[error]Process completed with exit code 1.
 ```
+
+### D6 (main session), 2026-12-03
+
+The maintainer chose to require `verify (windows-latest)` and `verify (ubuntu-latest)`
+only: a required macOS check would block every merge while GitHub has no macOS runner
+(runs 47124788389 and 47136506495). macOS still runs on every pull request. The check
+names on `a6c9a57` match the doc: all three are from app `github-actions` (id 15368).
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 1 | `gh api repos/OWNER/REPO/branches/main/protection` | 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." The repository is private and the account was on GitHub Free. `.../rulesets` gave the same 403. |
+| 2 | The maintainer upgraded the account to GitHub Pro; step 1 again | 404 "Branch not protected"; `.../rulesets` returned `[]` |
+| 3 | `gh api -X PUT .../branches/main/protection --input protection.json`, the doc's body without the macOS line | **422**, nothing changed (the GET still gave 404) |
+| 4 | The same, without `"contexts": []` | exit 0 |
+| 5 | `gh api .../branches/main/protection/required_status_checks` | the two checks, `app_id` 15368 |
+
+Step 3 printed:
+
+```
+No subschema in "anyOf" matched.
+More than one subschema in "oneOf" matched.
+Not all subschemas of "allOf" matched.
+For 'anyOf/1', {"strict" => false, "contexts" => [], "checks" => [{"context" => "verify (windows-latest)"}, {"context" => "verify (ubuntu-latest)"}]} is not a null. (HTTP 422)
+```
+
+So the contract's open question ("Whether `contexts` may be `[]` beside `checks`") is
+settled: it may not. A body sets one of the two. Step 5 printed (owner and repository
+replaced by OWNER/REPO):
+
+```
+{"url":"https://api.github.com/repos/OWNER/REPO/branches/main/protection/required_status_checks","strict":false,"contexts":["verify (windows-latest)","verify (ubuntu-latest)"],"contexts_url":"https://api.github.com/repos/OWNER/REPO/branches/main/protection/required_status_checks/contexts","checks":[{"context":"verify (windows-latest)","app_id":15368},{"context":"verify (ubuntu-latest)","app_id":15368}]}
+```
+
+GitHub filled `contexts` from `checks` and set `app_id` itself. Step 4's response also
+showed the other defaults: `enforce_admins`, `allow_force_pushes`, `allow_deletions`,
+`required_linear_history` and `required_signatures` all `false`.
+
+`docs/github-setup.md`, section 3: the body drops `"contexts": []`; a note says branch
+protection needs a public repository or a paid plan; a paragraph says how to keep a
+check running but not required; "The command has not been run against a repository
+yet" is replaced by a pointer to this section.

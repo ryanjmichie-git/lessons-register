@@ -76,6 +76,11 @@ CLAUDE.md:2:18: U+202E RIGHT-TO-LEFT OVERRIDE is invisible and can hide or reord
 
 ## 3. Require the check on `main`
 
+Branch protection needs a public repository or a paid plan. On a personal account's
+private repository under GitHub Free, both branch protection and rulesets return 403:
+"Upgrade to GitHub Pro or make this repository public to enable this feature." After
+an upgrade to GitHub Pro, branch protection could be set.
+
 1. Merge the workflow into `main` and open one pull request, so the checks have run
    once. Their names are on the pull request's checks list:
    `verify (windows-latest)`, `verify (ubuntu-latest)`, `verify (macos-latest)`.
@@ -85,7 +90,6 @@ CLAUDE.md:2:18: U+202E RIGHT-TO-LEFT OVERRIDE is invisible and can hide or reord
    {
      "required_status_checks": {
        "strict": false,
-       "contexts": [],
        "checks": [
          { "context": "verify (windows-latest)" },
          { "context": "verify (ubuntu-latest)" },
@@ -107,9 +111,16 @@ CLAUDE.md:2:18: U+202E RIGHT-TO-LEFT OVERRIDE is invisible and can hide or reord
 4. Check: `gh api repos/OWNER/REPO/branches/main/protection/required_status_checks`
    lists the three checks.
 
+To keep a check running but not required, leave it out of `checks`. A required check
+with no runner blocks every merge. On 2026-12-03, GitHub twice had no macOS runner for
+this repository's job, so this repository requires `verify (windows-latest)` and
+`verify (ubuntu-latest)` only.
+
 The endpoint and its fields are from the REST docs
-(`docs/research/github-codeowners-protection.md`, section 7). The command has not
-been run against a repository yet.
+(`docs/research/github-codeowners-protection.md`, section 7). This repository ran
+these steps on 2026-12-03 (`harness/sprint-06-eval.md`, "D6"). A body that sets both
+`contexts` and `checks` fails with 422 (`More than one subschema in "oneOf"
+matched`), so the body above sets `checks` only.
 
 ## 4. With one maintainer
 
