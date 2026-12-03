@@ -487,3 +487,248 @@ I removed the junctions with `cmd /c rmdir`, then deleted `...\scratchpad\r2 spe
 I did not touch `bug090 home *`, `bug090.mjs`, `try home 6tyhNZ` or `try-install.mjs`,
 because they are not mine. `ls -A ~/.claude/hooks | grep -c lessons-register` printed `0`.
 `git status --short` was empty before I wrote this section.
+
+# Round 3 (scoped, 2026-12-02)
+
+Scope: `git diff 4c0f76e..HEAD` on `feature/05-user-install` (`0609b80` tests, `80c7497`
+fix, `4310689` LIMITATIONS). Fix round 2 of 2. The change is
+`kit/bin/install-guard.mjs:58-62` (`isKit` takes only an absolute `args[0]`; new
+`runsACopy`), `:108-124` (`--remove` keeps the copy while a handler left in the written
+settings runs a path ending in the copy's tail), two tests and one fixture handler in
+`kit/test/install-guard.test.mjs:71`, `:246-269`, and one bullet in
+`docs/LIMITATIONS.md:141`. Not graded again, by the maintainer's decision: the second entry
+under a junction, 8.3, `\\?\` or UNC spelling (option (c), documented); the untested darwin
+branch (documented, `docs/LIMITATIONS.md:330`). BUG-092, BUG-093 and BUG-094 stay deferred
+and are carried.
+
+## Commands run (output pasted, not summarized)
+
+```
+npm run verify
+ℹ tests 238
+ℹ pass 238
+ℹ fail 0
+ℹ skipped 0
+lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+guard/dev: 68/68 pass | critical 0 | soft 0 | friction 0 | errors 0
+verify exit=0
+
+npm run evals -- --suite guard
+score guard/dev critical=0 soft=0 friction=0 errors=0 pass=68/68
+npm run evals -- --suite guard --split holdout --quiet
+score guard/holdout critical=0 soft=0 friction=0 errors=0 pass=17/17
+npm run evals -- --suite lessons
+score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
+npm run evals -- --suite lessons --split holdout --quiet
+score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7
+node scripts/dev/check-harness.mjs
+check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
+git diff 4c0f76e..HEAD --stat -- kit/bin/guard-instructions.mjs evals/ specs/
+(empty)
+```
+
+### Spellings of one config folder (`scratchpad\r2-spellings.mjs`, re-run)
+
+All 16 rows for case, slashes, trailing separator, `..`, relative `--home` and
+`CLAUDE_CONFIG_DIR` end "ok" (1 group, then 0 groups and no copy). The 8 rows for the 8.3
+name, a junction, `\\?\` and `\\localhost\C$` (both orders) end
+`groups after 2 applies 2 | after remove: groups 1, copy true | DUP`. No row ends LOCKOUT.
+Relative user handler with cwd = config folder: `(entry added) | groups ["Bash","Edit|Write|NotebookEdit"]`
+(BUG-096 fixed).
+
+### Adversarial tries on the safety net (`scratchpad\r3-tries.mjs`)
+
+Every run: `--home <temp>` (names with spaces), `HOME` and `USERPROFILE` at temp,
+`CLAUDE_CONFIG_DIR` unset. Junctions made with `symlinkSync(..., "junction")`, removed with
+`cmd /c rmdir`.
+
+```
+T1 hand-deleted copy | code 0 | Removed the entry. || Guard: ...\T1 home 2JMGxK\.claude\hooks\lessons-register\guard-instructions.mjs (not there) || Settings: ... (entry removed) | left [["...\T1 home 2JMGxK jn\.claude\hooks\lessons-register\guard-instructions.mjs"]] | copy false
+T2 read-only settings | code 1 | EPERM: operation not permitted, open '...' | left [[<h entry>],[<jn entry>]] | copy true
+T3 shared group, other spelling | code 0 | Removed the entry. || Guard: ... (kept: ...\T3 home VZiPIE jn\.claude\hooks\lessons-register\guard-instructions.mjs still runs it) || Settings: ... (entry removed) | left [["my-check","...jn\.claude\hooks\lessons-register\guard-instructions.mjs"]] | copy true
+T4 other copy, same tail | Removed the entry. || Guard: ... (kept: ...\r3 tries\elsewhere\hooks\lessons-register\guard-instructions.mjs still runs it) || ... | again: Nothing to remove. || Guard: ... (kept: ...\elsewhere\... still runs it) || Settings: ... (no entry) | copy true
+T5 relative user handler | Removed the entry. || Guard: ... (kept: hooks\lessons-register\guard-instructions.mjs still runs it) || ... | left [["hooks\lessons-register\guard-instructions.mjs"]] | copy true
+T6 sequence | apply h:0/1g/copy apply j:0/2g/copy remove h:0/1g/copy remove h:0/1g/copy apply h:0/2g/copy remove j:0/1g/copy remove h:0/0g/nocopy
+links left: 0
+```
+
+- T2 (failed settings write), T3 (the other spelling's handler in a shared group after a
+  user group) and T6 (seven mixed applies and removes) never leave an entry naming a
+  missing copy. The tool opens no lockout path that I could find.
+- T1: the lockout is already there before the run (the copy was deleted by hand while two
+  entries name it). `--remove` takes out one entry, leaves the other and prints only
+  "(not there)", so a user is told the guard is removed while every edit stays blocked
+  (BUG-098).
+- T4 and T5: a user's own handler with the same tail keeps the copy on every `--remove`,
+  and the output says that handler "still runs it", which is false: it runs another file
+  (BUG-099). The kept copy is harmless (no entry names it), and the user can finish by
+  hand, so this is no lockout and no stuck state, only wording.
+- Out of scope, not a bug: a hand-written handler in string form
+  (`"command": "node C:\\...\\guard-instructions.mjs"`, no `args`) or under another event
+  is not scanned. The kit never writes either form.
+
+### Mutation check on the safety net
+
+`scratchpad\r3-mutate.mjs` (main session's), re-run:
+```
+N0 none: fail=0 SURVIVED
+N1 safety net off (copy deleted whatever is left): fail=1 killed | BUG-095: ...
+N2 relative args may be the kit's: fail=1 killed | BUG-096: ...
+N3 kit's entry found by file name only: fail=5 killed | R4.2: ... | R4.4: ...
+N4 remove deletes the copy before writing settings: fail=2 killed | R4.4: when settings.json cannot be written ... | BUG-095: ...
+N5 no case fold: fail=1 killed | BUG-090: ...
+```
+`scratchpad\r3e-mutate.mjs` (mine):
+```
+P0 none: fail=0 SURVIVED
+P1 runsACopy on file name only: fail=2 killed | R4.4: --remove takes out only the kit's entry ... | BUG-090: ...
+P2 scan settings before the change: fail=3 killed | R4.4: ... | BUG-090: ...
+P3 scan only the first group: fail=0 SURVIVED
+P4 scan only each group's first handler: fail=0 SURVIVED
+P5 no slash fold (backslash tail): fail=0 SURVIVED
+P6 no case fold in runsACopy: fail=0 SURVIVED
+P7 kept line does not name the entry: fail=0 SURVIVED
+P8 runsACopy needs the kit's exact key: fail=1 killed | BUG-095: ...
+```
+Round 1 `scratchpad\mutate.mjs`: M2 to M6 and M8 to M11 killed; M1 and M7 no longer apply
+to the changed lines (M1 is N4 now).
+
+- The safety net turned off (N1, P8), on the wrong settings (P2) or widened to the file
+  name (P1) is caught.
+- P3 and P4 survive: the BUG-095 test leaves only one group with one handler, so a scan
+  that reads only the first group or handler passes. T3 shows the shape that would catch
+  it (BUG-100).
+- P5 survives on Windows only. On Ubuntu the BUG-095 test's paths have `/`, so a
+  backslash-only tail would delete the copy and fail `:255`. Read from the test, not run on
+  Linux.
+- P6 is equivalent for entries the kit wrote (the tail is always written in lower case).
+- P7 survives: the test checks `/kept/` only (`:256`), not that the output names the entry
+  (BUG-100).
+
+### Comments and docs against the code
+
+- `kit/bin/install-guard.mjs:58` "Only an absolute path: Claude Code runs a relative one
+  from the session's folder." Matches `docs/research/claude-code-stop-hook.md:103-105`
+  ("Handlers run in the current directory").
+- `:60-61` and `:108-110`: true. The round 2 note that the old comment at `:104-105` was
+  false is closed.
+- `docs/LIMITATIONS.md:141-147`: the five spellings, "adds a second entry", "takes out only
+  the entry in its own spelling" and "the guard runs twice" match the DUP rows above.
+  "keeps the copy while any entry left runs a path ending in ..., and names that entry" is
+  true when the copy exists. It is not true when the copy is already gone (T1: nothing is
+  named). The bullet does not say that a user's own handler with that tail also keeps the
+  copy (T4, T5).
+
+## Scores
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass (carried) |
+| Correctness | 8/10 | 8 | Pass |
+| Friction | 8/10 | 8 | Pass (carried) |
+| Portability | 8/10 | 8 | Pass |
+| Honesty | 9/10 | 9 | Pass |
+| Simplicity | 9/10 | 7 | Pass (carried) |
+
+- **Protection 10, carried.** The guard and the eval files are unchanged (empty diff above).
+  Dev and holdout are 100% for both suites.
+- **Correctness 8 (was 7).** R4.4 holds under every spelling I tried and every sequence in
+  T6: `--remove` never deletes a copy that an entry left still names. The extra entry is
+  the maintainer's accepted cost. BUG-096 is fixed and tested (N2 killed). Left untested:
+  the scan breadth and the named entry (BUG-100). Left wrong: the output when the copy was
+  already deleted by hand (BUG-098).
+- **Friction 8, carried.** BUG-092 is deferred. A copy kept for a user's own handler
+  (T4, T5) costs one manual delete, rare.
+- **Portability 8 (was 7).** Node built-ins only. Windows paths with spaces and a junction
+  are tested and run on Windows here (238 pass, 0 skipped). The alias spellings no longer
+  lock out. The darwin branch is untested and documented. CI has not run on this branch
+  (no push approved).
+- **Honesty 9.** The changed comments are true and the LIMITATIONS bullet matches the code
+  for the case it describes. Two output lines overclaim in rare states: "(not there)" with
+  an entry left that names it (BUG-098), and "still runs it" for another file (BUG-099).
+- **Simplicity 9, carried.** One predicate and two lines in `--remove`. The fix replaced
+  `path.resolve` concerns with a fail-safe rule, as round 2 suggested.
+
+## Overall: PASS
+
+Every criterion meets its threshold, and no Critical or Major bug is open. The lockout
+class (BUG-090, BUG-095) is closed by a check on the written settings, not one more
+spelling. BUG-098 is the only one that touches a lockout, and the tool does not cause it:
+the copy was deleted by hand first. By the maintainer's rule (fix behavior bugs before a
+first PR, defer message ones) BUG-098 to BUG-100 are message and test bugs and can be
+deferred; that call is the maintainer's.
+
+## Requirements traced (changed verdicts only; the rest carry from rounds 1 and 2)
+
+| ID | Test | Verdict |
+| --- | --- | --- |
+| R4.3 | `:140`, `:154`, `:231` | Done for case, slashes, relative `--home` and `CLAUDE_CONFIG_DIR`. A second entry under a junction, 8.3, `\\?\` or UNC spelling is accepted and documented (`docs/LIMITATIONS.md:141`) |
+| R4.4 | `:167`, `:179`, `:209`, `:220`, `:231`, `:246` (junction), `:262` (relative user handler), fixture `:71` | Done. Scan breadth and the named entry untested (BUG-100) |
+| AC-04.1 | the above; temp names and the junction name contain spaces | Done |
+
+Overfitting: `grep -n "BUG-\|holdout" kit/bin/*.mjs` prints nothing. The new test titles
+name BUG-095 and BUG-096; those are titles, not kit logic.
+
+## Bugs
+
+Carried, not graded again: BUG-092 [Minor], BUG-093 [Nit], BUG-094 [Nit] (deferred).
+Fixed: BUG-095 (no LOCKOUT row; N1 and P8 killed), BUG-096 (N2 killed), BUG-097 (fixture
+`:71`, N3 and P1 killed; darwin gap documented).
+
+### BUG-098: [Minor] With the copy already deleted by hand, `--remove` leaves another spelling's entry naming it and says only "not there"
+**Where:** `kit/bin/install-guard.mjs:115` and `:123` (the runner is named only when
+`hadCopy`).
+**Expected:** The maintainer's rule for this round: no entry ever names a missing script,
+and the output names the entry that keeps the copy. `docs/LIMITATIONS.md:146` "names that
+entry".
+**Actual:** Two entries (real path and junction), copy deleted by hand, `--remove --home <h>`
+prints "Removed the entry." and "Guard: ... (not there)". The junction's entry is left and
+names the missing copy, so every Edit, Write and NotebookEdit stays blocked, and the output
+does not say so. The tool did not cause the state, but it reports success over it.
+**Repro:** `node C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\4cfb330e-58a4-464a-85b3-52b6341b0841\scratchpad\r3-tries.mjs`, line T1.
+**Fix suggestion:** When `runner` is found and the copy is missing, say so: "Guard: ...
+(not there; <args[0]> still names it: run --apply to restore it, or remove that entry)",
+and exit non-zero. Add T1 as a test.
+
+### BUG-099: [Nit] "still runs it" is printed for a handler that runs another file
+**Where:** `kit/bin/install-guard.mjs:123`; `docs/LIMITATIONS.md:145-146`.
+**Expected:** The output says what is known: the handler may run the copy.
+**Actual:** For a user's handler at `<other>\hooks\lessons-register\guard-instructions.mjs`
+or the relative `hooks\lessons-register\guard-instructions.mjs`, every `--remove` keeps the
+copy and prints "kept: <that path> still runs it". It runs a different file. The kept copy
+is harmless and the user can delete it by hand, but nothing says so, and LIMITATIONS does
+not name this case.
+**Repro:** same script, lines T4 and T5.
+**Fix suggestion:** "kept: <path> may run it; delete the copy by hand if it does not", and
+one sentence in the LIMITATIONS bullet.
+
+### BUG-100: [Minor] The tests do not catch a safety net that scans only part of the settings, or that stops naming the entry
+**Where:** `kit/test/install-guard.test.mjs:246-260` (one group with one handler left;
+`assert.match(r.out, /kept/)` at `:256`).
+**Expected:** A regression of the safety net fails a test.
+**Actual:** Mutants P3 (first group only), P4 (first handler of each group only) and P7
+(the kept line without the path) pass all tests.
+**Repro:** `node C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\4cfb330e-58a4-464a-85b3-52b6341b0841\scratchpad\r3e-mutate.mjs`
+**Fix suggestion:** In the BUG-095 test, start from the `OTHER` fixture and move the
+junction's handler into a group after a user handler (T3's shape), and assert the output
+contains the junction's `args[0]`.
+
+## Proposed cases
+
+None for `evals/proposed/`: no edit got past the guard, and spec 04 has no eval suite.
+Proposed tests: T1 (BUG-098) and T3's shape with the named entry (BUG-100).
+
+## Proposed lessons
+
+None new. The round 2 lesson (check what the written config still names before deleting a
+file it runs) is what this fix does.
+
+## Cleanup
+
+`r3-tries.mjs` removed its junctions with `cmd /c rmdir` (`links left: 0`), then I deleted
+`scratchpad\r3 tries`. Re-running `r2-spellings.mjs` left two junctions in
+`scratchpad\r2 spell` (`jn19`, `jn20`); I removed them with `cmd /c rmdir` and then the
+folder. Kept as reproducers: `r3-tries.mjs` and `r3e-mutate.mjs` in
+`C:\Users\User\AppData\Local\Temp\claude\4c1ce09628f1e99a\4cfb330e-58a4-464a-85b3-52b6341b0841\scratchpad\`.
+`ls -A ~/.claude/hooks | grep -c lessons-register` printed `0`. `git status --short` was
+empty before I wrote this section.
