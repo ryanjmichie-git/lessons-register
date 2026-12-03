@@ -103,7 +103,9 @@ Stop gate (`kit/bin/stop-verify.mjs`):
 - **It lets a red turn end.** After the same failure 3 times in a row (numbers
   ignored), or after 8 blocks in one turn, the turn ends with a message to the person
   that the repo is red. The next turn starts without Claude being told, unless the
-  person says so.
+  person says so. The count of identical failures carries over: if a later turn ends
+  on the same failure, the gate lets it end without a block
+  (`kit/test/stop-verify.test.mjs`, "the count carries over to the next turn").
 - **A config it cannot use, or no verify command, does not block.** It runs nothing
   and tells the person at each stop. Claude cannot fix the config off a `lesson/*`
   branch, and a block would push it to add a weak `verify` script.
@@ -388,7 +390,8 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
 Whether lessons help:
 
 - **Each setup ran once.** The Grok bake-offs gave one task to several agent setups,
-  side by side. The seed lessons in `evals/lessons/seed.md` cite the sweep. Each setup
+  side by side. The five seed lessons (`kit/test/fixtures/seed-lessons-original.md`)
+  cite the sweep and a pilot run. Each setup
   ran one time. grok-bakeoff-arena has one `run/<setup>-1` branch for each of its four
   setups, and grok-bakeoff-sweep has one for each of its three. Branch lists, read
   2026-12-03: https://github.com/ryanjmichie-git/grok-bakeoff-arena/branches,

@@ -16,8 +16,8 @@ Each guard lives outside the file it protects.
    instruction file changes: in one repository, or in every folder with the
    user-profile install.
 2. **Before the turn ends.** A hook runs the verify command, the lesson check included.
-3. **Before merge.** CI and CODEOWNERS see each pull request that starts a workflow,
-   whichever agent made it. The table shows the exceptions.
+3. **Before merge.** CODEOWNERS sees every pull request. CI sees each one that starts a
+   workflow; the table shows which agents' pull requests may not.
 
 **Recovery** sits under all three: git, or a local file-history tool. The kit does not
 do recovery.
@@ -48,14 +48,15 @@ Sources: [cloud agents](research/cloud-agents.md),
   branch or a folder outside the project.
 - **Use a hook** for a decision that needs context: the branch, whether the folder is a
   repository, a path outside the project. It runs code before the edit. What a hook's
-  "ask" does is documented only for auto mode
+  "ask" does is documented mode by mode only for auto mode
   ([hooks](research/claude-code-hooks.md), section 5).
 - **Use CI** for anything that must hold whoever made the change, cloud agents
   included.
 
 The kit uses all four. The lessons register is an instruction file. Ask rules cover
 the fixed names, and the hook covers the rest
-([ADR 0005](decisions/0005-guard-permission-rules.md)). CI checks each pull request.
+([ADR 0005](decisions/0005-guard-permission-rules.md)). CI checks each pull request that
+starts a workflow.
 
 ## Honest gaps
 

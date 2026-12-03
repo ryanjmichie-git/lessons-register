@@ -141,3 +141,66 @@ Each Critical and Major repro was run or read before any fix:
 
 After the fixes: `npm run verify` exit 0, 271/271 tests, guard/dev 68/68, lessons/dev
 17/17; the guide is 593 words.
+
+## docs-reviewer, round 2 (scoped, fresh context), at `f650967`
+
+Run by the main session on 2026-12-03; 69.2k tokens (harness count) against a 30k
+budget. The report below is the subagent's final message, verbatim.
+
+---
+
+## docs-reviewer, round 2 (scoped), at `f650967`
+
+**AC-07.1: PASS.** The diff fixes all four round 1 Critical and Major findings, and the code and the cited notes back each fix. I found no new Critical or Major. The findings below are Minor, plus one Nit.
+
+**Round 1 fixes, checked against the sources:**
+- **Critical 1** (guide:45-47). Backed by `docs/research/claude-code-precedence.md:66-68` ("no mode auto-approves"), :73-74 (dontAsk denies) and :75 (bypassPermissions still prompts).
+- **Critical 2** (README:20). Matches `kit/bin/stop-verify.mjs:26-27,263`. But see finding 2.
+- **Critical 3** (guide:19-20, README:21). Matches `docs/research/cloud-agents.md:33,72`. But see finding 4.
+- **Major 4** (README:94). I ran the no-`package.json` path in Git Bash in `C:\Users\User\AppData\Local\Temp\drv07r2.qTSx`. Both checks printed `ok` and exited 0. But see finding 1.
+
+**Other checks:**
+- `node --test scripts/dev/readme.test.mjs`: 4/4 pass.
+- The guide is 593 words.
+- The diff and the commit message add no names.
+- The repo is unchanged (`git status` clean). I opened no holdout file.
+- The temp folder above is still there. Please delete it.
+
+### Findings (most serious first)
+
+1. **README.md:94 — Minor — "run the two `node` commands from step 3" can fail on Windows.** Step 3 shows the two commands only as one string joined by `&&`. Windows PowerShell 5.1 is the Windows 11 default. I pasted the string there and got: "The token '&&' is not a valid statement separator in this version." **Fix:** show the two commands in a code block, one per line.
+
+2. **README.md:20 — Minor — "up to 3 identical failures or 8 tries in one turn" reads as if both limits reset each turn.** Only the 8 resets. The identical count carries over to the next turn (`stop-verify.mjs:261`; `kit/test/stop-verify.test.mjs:293`, "the count carries over to the next turn"). So a later turn that ends on the same failure is let go with no block. `docs/LIMITATIONS.md:103-106` does not say this either. Also, the README says "tries" where the linked `docs/stop-gate.md:36` says "blocks". **Fix:** write "up to 3 identical failures in a row, or 8 blocks in one turn". Add to LIMITATIONS:105: "If a later turn ends on the same failure, the gate lets it end without a block."
+
+3. **README.md:4-5 — Minor — The new opening overstates the guard.** "has a person approve each edit to those files" has no exceptions. But shell writes skip the guard (README:143). On a `lesson/*` branch, an edit to the register goes through with no prompt (`guard-instructions.mjs:122`); there the pull request is the approval. The Limits section on the same page qualifies this, and round 1 passed the older sentence that said the same. So this is not Critical. **Fix:** "This kit asks a person before Claude Code's edit tools change those files".
+
+4. **docs/GUARDING-INSTRUCTION-FILES.md:19-20, README.md:21 — Minor — CODEOWNERS is tied to the wrong condition.** CODEOWNERS applies to any pull request (`cloud-agents.md:77`), not only to those that start a workflow. Also, once the sentence covers only pull requests that start a workflow, it has no exceptions, so "The table shows the exceptions" points at nothing. **Fix:** "CI sees each pull request that starts a workflow; the table shows which agents' pull requests may not. CODEOWNERS sees every pull request."
+
+5. **README.md:169 — Minor — "which the builder never reads" claims more than anything enforces.** No check blocks reading the holdout. Only a rule says not to (CLAUDE.md hard rules; `evals/README.md:45-46`). Only edits are denied (`.claude/settings.json:62`, `scripts/dev/protect-harness.mjs:33`). **Fix:** "which the builder is not allowed to read".
+
+6. **docs/LIMITATIONS.md:390-392, 400 — Minor — The new pointer makes "seed lessons" mean a two-lesson file.** `evals/lessons/seed.md` holds 2 lessons, and both cite the sweep. Two problems follow:
+   - Nothing ties the arena sentence to those lessons.
+   - "rebuilds about 10 tasks from the seed lessons" now reads as 10 tasks from 2 lessons.
+
+   The five original lessons, which cite both bake-offs, are in `kit/test/fixtures/seed-lessons-original.md`. **Fix:** add "the original five, in `kit/test/fixtures/seed-lessons-original.md`, cite both."
+
+7. **docs/GUARDING-INSTRUCTION-FILES.md:50-52 — Nit — "documented only for auto mode" is slightly too strong.** `claude-code-hooks.md` §5 also quotes a general line with no mode: `"ask"` "prompts the user to confirm." **Fix:** "is documented mode by mode only for auto mode".
+
+---
+
+### Round 2 fixes (main session)
+
+Repros read first: `kit/bin/stop-verify.mjs:261` (`state.identical + 1`) and the test at
+`kit/test/stop-verify.test.mjs:293` confirm finding 2. For finding 6, the five original
+lessons cite "the Grok sweep" and "the pilot"; nothing in this repository says the pilot
+is grok-bakeoff-arena, so the text says "a pilot run", not "both".
+
+| Finding | Fix |
+| --- | --- |
+| 1 | Step 5: the two checks in their own code block, one per line (the README test now runs them too). |
+| 2 | README: "up to 3 identical failures in a row or 8 blocks in one turn". LIMITATIONS, "It lets a red turn end": the count carries over, and a later turn that ends on the same failure is let go without a block. |
+| 3 | README opening: "asks a person before Claude Code's edit tools change those files". |
+| 4 | Guide layer 3: "CODEOWNERS sees every pull request. CI sees each one that starts a workflow; the table shows which agents' pull requests may not." README row 3: "On each pull request (CI: when it starts a workflow)". The guide's closing "CI checks each pull request" had the same overclaim; it now says "that starts a workflow". |
+| 5 | README: "which the builder is not allowed to read", in both places. |
+| 6 | LIMITATIONS: "The five seed lessons (`kit/test/fixtures/seed-lessons-original.md`) cite the sweep and a pilot run." |
+| 7 | Guide: "documented mode by mode only for auto mode". |
