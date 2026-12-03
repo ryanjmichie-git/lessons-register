@@ -387,27 +387,29 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
 
 Whether lessons help:
 
-- **Each setup ran once.** The Grok bake-offs ran each setup one time:
-  grok-bakeoff-arena has one `run/<setup>-1` branch for each of its four setups, and
-  grok-bakeoff-sweep one for each of its three (branch lists read 2026-12-03:
-  https://github.com/ryanjmichie-git/grok-bakeoff-arena/branches,
-  https://github.com/ryanjmichie-git/grok-bakeoff-sweep/branches). One run shows what
+- **Each setup ran once.** The Grok bake-offs gave one task to several agent setups,
+  side by side. The seed lessons in `evals/lessons/seed.md` cite the sweep. Each setup
+  ran one time. grok-bakeoff-arena has one `run/<setup>-1` branch for each of its four
+  setups, and grok-bakeoff-sweep has one for each of its three. Branch lists, read
+  2026-12-03: https://github.com/ryanjmichie-git/grok-bakeoff-arena/branches,
+  https://github.com/ryanjmichie-git/grok-bakeoff-sweep/branches. One run shows what
   can go wrong, not how often. This will be revised after testing on more
   repositories.
 - **The register has no run data yet.** No run has compared an agent that loads the
   register with one that does not.
 - **The paired replay has not been run.** The proposed test rebuilds about 10 tasks
-  from the seed lessons, plus 5 controls, and runs each with and without the register:
+  from the seed lessons, plus 5 controls. It runs each with and without the register:
   about 90 runs, estimated at $290 (`hillclimb/program.md`, "Hill C"). It is a later
   project (`specs/00-product.md`, "Non-goals").
 
 The kit:
 
 - **Base refs in CI.** The GitHub docs do not say whether `origin/<base>` exists
-  after `actions/checkout` with `fetch-depth: 0` on a pull request, or whether HEAD
-  is detached on a push (`docs/research/github-actions-refs.md`, sections 4 and 5).
-  This repository's runs show it works: on pull request #9 (run 47136506495) the
-  check found the base and named the branch, and push runs on `main` pass (run
+  after `actions/checkout` with `fetch-depth: 0` on a pull request. Nor do they say
+  whether HEAD is detached on a push (`docs/research/github-actions-refs.md`, sections
+  4 and 5).
+  This repository's runs show it works. On pull request #9 (run 47136506495), the
+  check found the base and named the branch. Push runs on `main` pass (run
   47128233440). That rests on these runs, not on a documented promise.
 - **macOS.** A CI leg runs on `macos-latest` since sprint 6 (run 47124788389: 258
   tests pass, the 9 Windows-only tests skip), including the three that need a disk

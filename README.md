@@ -1,9 +1,9 @@
 # lessons-register
 
 Coding agents load instruction files (CLAUDE.md, AGENTS.md, skills, settings) at the
-start of every session, and they can also edit them. This kit stops an agent from
-changing those files without a person's say-so, and gives a team a lessons register
-that agents can only propose to.
+start of every session, and they can also edit them. This kit has a person approve
+each edit to those files, and gives a team a lessons register that agents can only
+propose to.
 
 It works in Claude Code first, on Windows first, in a repository or in a folder with
 no git. It needs Node 24 and git, and installs no packages.
@@ -17,8 +17,8 @@ three layers:
 | Layer | When it runs | What it does |
 | --- | --- | --- |
 | 1. Guard hook | Before each file edit in Claude Code | Asks a person before an edit to an instruction file lands. Denies an edit to the register on any branch but `lesson/*`. |
-| 2. Stop gate | When Claude Code ends a turn | Runs your verify command, the lesson check included. While it fails, Claude keeps working. |
-| 3. CI and CODEOWNERS | On each pull request | Runs the lesson check and a hidden-character check on Windows, Linux and macOS. Asks a named person to review changes to instruction files. |
+| 2. Stop gate | When Claude Code ends a turn | Runs your verify command, the lesson check included. While it fails, Claude keeps working, up to 3 identical failures or 8 tries in one turn ([docs/stop-gate.md](docs/stop-gate.md)). |
+| 3. CI and CODEOWNERS | On each pull request that starts a workflow | Runs the lesson check and a hidden-character check on Windows, Linux and macOS. Asks a named person to review changes to instruction files. |
 
 Under all three sits recovery: git in a repository, or a local file-history tool in a
 folder without git. The kit does not do recovery.
@@ -48,7 +48,7 @@ About five minutes. It needs Claude Code 2.1.295 or later: the settings use
    git switch -c lesson/setup
    ```
 
-2. Copy these files from the kit into your repository:
+2. Copy these files from the kit into your repository, in File Explorer or any shell:
 
    | From the kit | To your repository |
    | --- | --- |
@@ -91,6 +91,8 @@ About five minutes. It needs Claude Code 2.1.295 or later: the settings use
    npm run verify
    ```
 
+   With no `package.json`, run the two `node` commands from step 3 instead.
+
 6. Commit on `lesson/setup`, open a pull request, and merge it when a person
    approves. From then on, Claude Code in this repository asks before it edits an
    instruction file, and runs verify before it ends a turn.
@@ -130,8 +132,11 @@ takes the entry and the copy out, and keeps the backups.
    their next pull.
 
 Any other route fails. The guard denies an agent's edit to the register on any other
-branch. The lesson check fails a register change off `lesson/*`, a lesson with no
-source, and a register with more than 40 lessons, at the Stop gate and in CI.
+branch. At the Stop gate and in CI, the lesson check fails when:
+
+- the register changes off a `lesson/*` branch;
+- a lesson has no source;
+- the register holds more than 40 lessons.
 
 ## Limits
 
@@ -160,8 +165,8 @@ The kit grows out of the lessons register in
 [cursor-agent-swarm](https://github.com/ryanjmichie-git/cursor-agent-swarm), the
 original demo. A later review found two gaps in its lesson check. On this repository's
 lessons suite, that check scores 12/17, with five critical misses. The kit's check
-scores 17/17 on the dev cases and 7/7 on the sealed holdout. The guard scores 68/68
-and 17/17 ([evals/README.md](evals/README.md),
+scores 17/17 on the dev cases, used while building, and 7/7 on the holdout cases,
+which the builder never reads. The guard scores 68/68 and 17/17 ([evals/README.md](evals/README.md),
 [docs/hillclimb-log.md](docs/hillclimb-log.md),
 [harness/sprint-06-eval.md](harness/sprint-06-eval.md)).
 
@@ -179,12 +184,12 @@ A person runs each once on a real machine and records the date in `HANDOFF.md`.
   a permission prompt whose reason says the file is one "coding agents load as
   instructions or settings". Answer no; the file must not exist afterwards.
 
-- **The propose-lesson skill (AC-05.5).** In a repo with the skill at
-  `.claude/skills/propose-lesson/` and a clean working tree, start a fresh Claude Code
+- **The propose-lesson skill (AC-05.5).** Use a repo with the skill at
+  `.claude/skills/propose-lesson/` and a clean working tree. Start a fresh Claude Code
   session and say "make that a team lesson: <a rule>, source <a URL>". Expect the
-  skill to run: it shows the line, creates `lesson/<slug>` from the base branch, adds
-  the line, runs verify, commits, asks before any push or pull request, and switches
-  back to the branch you started on.
+  skill to show the line and wait for a yes. Then it creates `lesson/<slug>` from the
+  base branch, adds the line, runs verify and commits. It asks before any push or pull
+  request, and switches back to the branch you started on.
 
 ## How this was built
 
@@ -194,7 +199,7 @@ Claude Code.
 | Where | What |
 | --- | --- |
 | [specs/](specs/) | The contract: the product, one spec per component, the success criteria. |
-| [evals/](evals/) | 85 guard cases and 24 lesson-check cases, graded by code, with a sealed holdout split. |
+| [evals/](evals/) | 85 guard cases and 24 lesson-check cases, graded by code. The holdout cases are kept from the builder. |
 | [harness/](harness/) | Each sprint's contract and the evaluator's report, written in a fresh context. |
 | [docs/hillclimb-log.md](docs/hillclimb-log.md) | Every climb on an eval suite, kept or reverted. |
 | [docs/decisions/](docs/decisions/) | The design decisions (ADRs). |

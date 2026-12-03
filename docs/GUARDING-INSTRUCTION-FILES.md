@@ -6,16 +6,18 @@ Coding agents read instruction files at the start of every session: CLAUDE.md,
 AGENTS.md, skills, rules and settings. They can also edit them. One bad edit changes
 every later session, often with no one noticing. In a folder without git, there is no
 diff to review and no history to restore. A rule inside the file, such as "never edit
-this file", does not stop the edit: the agent can ignore it, and the edit can delete it.
+this file", does not stop the edit. The agent can ignore it, and the edit can delete it.
 
 ## Three layers, plus recovery
 
 Each guard lives outside the file it protects.
 
 1. **In the session.** A hook runs before each file edit. It asks a person before an
-   instruction file changes, in any folder.
+   instruction file changes: in one repository, or in every folder with the
+   user-profile install.
 2. **Before the turn ends.** A hook runs the verify command, the lesson check included.
-3. **Before merge.** CI and CODEOWNERS see every pull request, whichever agent made it.
+3. **Before merge.** CI and CODEOWNERS see each pull request that starts a workflow,
+   whichever agent made it. The table shows the exceptions.
 
 **Recovery** sits under all three: git, or a local file-history tool. The kit does not
 do recovery.
@@ -40,9 +42,10 @@ Sources: [cloud agents](research/cloud-agents.md),
 - **Use an instruction** (CLAUDE.md, AGENTS.md, a skill) to tell the agent how to work:
   conventions, lessons, the reason behind a rule. It guides. It stops nothing.
 - **Use a permission rule** (`ask` or `deny` in the settings) for a fixed path that must
-  always prompt. An explicit `ask` rule prompts in every mode, bypassPermissions
-  included ([precedence](research/claude-code-precedence.md), section 5). A rule cannot
-  see the branch or a folder outside the project.
+  always prompt. No mode approves an explicit `ask` rule on its own: it prompts even in
+  bypassPermissions, and dontAsk denies it
+  ([precedence](research/claude-code-precedence.md), section 5). A rule cannot see the
+  branch or a folder outside the project.
 - **Use a hook** for a decision that needs context: the branch, whether the folder is a
   repository, a path outside the project. It runs code before the edit. What a hook's
   "ask" does is documented only for auto mode

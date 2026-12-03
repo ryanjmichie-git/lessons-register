@@ -76,9 +76,9 @@ CLAUDE.md:2:18: U+202E RIGHT-TO-LEFT OVERRIDE is invisible and can hide or reord
 
 ## 3. Require the check on `main`
 
-Branch protection needs a public repository or a paid plan. On a personal account's
-private repository under GitHub Free, both branch protection and rulesets return 403:
-"Upgrade to GitHub Pro or make this repository public to enable this feature." After
+Branch protection needs a public repository or a paid plan. On GitHub Free, a personal
+account's private repository gets 403 from both branch protection and rulesets. The
+message: "Upgrade to GitHub Pro or make this repository public to enable this feature." After
 an upgrade to GitHub Pro, branch protection could be set.
 
 1. Merge the workflow into `main` and open one pull request, so the checks have run
