@@ -15,7 +15,7 @@
 import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./check-lessons.mjs";
 import { decide } from "./guard-instructions.mjs";
@@ -81,28 +81,35 @@ function read(path, file) {
   return hidden(bytes.toString("utf8"), file);
 }
 
-// With a working-tree-encoding attribute, git stores one text and checks out other
-// bytes, so what CI reads is not what was committed; some encodings of it are also
-// valid UTF-8 with no NUL. A problem per file that has one, or a string when git fails.
+// With a working-tree-encoding attribute, git may check out other bytes than it stores,
+// so what CI reads is not what was committed; some encodings of it are also valid UTF-8
+// with no NUL. Each file is asked about at its own path and, through a symlinked folder,
+// at its real path in the repository, where git applies the attribute on checkout.
+// A problem per path that has one, or a string when git fails.
 function workingTreeEncodings(root, files) {
-  if (files.length === 0) return [];
+  const top = realpathSync(root);
+  const asked = files.flatMap((file) => {
+    const real = relative(top, realpathSync(join(root, file))).replaceAll("\\", "/");
+    const inside = real !== ".." && !real.startsWith("../") && !isAbsolute(real);
+    return inside && real !== file ? [[file, file], [file, real]] : [[file, file]];
+  });
+  if (asked.length === 0) return [];
   const r = spawnSync("git", ["check-attr", "--stdin", "-z", "working-tree-encoding"], {
     cwd: root,
-    input: files.map((file) => `${file}\0`).join(""),
+    input: asked.map(([, path]) => `${path}\0`).join(""),
     encoding: "utf8",
     maxBuffer: Infinity,
     env: GIT_ENV,
   });
   if (r.status !== 0) return `check-instructions: git could not read the files' attributes: ${(r.stderr ?? "").trim()}`;
+  // git answers path, attribute, value for each path, in the order asked.
   const fields = r.stdout.split("\0");
-  const problems = [];
-  for (let i = 0; i + 2 < fields.length; i += 3) {
-    const [file, , value] = fields.slice(i, i + 3);
-    if (value !== "unspecified" && value !== "unset") {
-      problems.push(`${file}: .gitattributes gives it working-tree-encoding=${value}, so git checks out other bytes than it stores, and this check cannot judge the text. Remove the attribute for this file.`);
-    }
-  }
-  return problems;
+  return asked.flatMap(([file, path], k) => {
+    const value = fields[k * 3 + 2];
+    if (value === "unspecified" || value === "unset") return [];
+    const what = path === file ? "it" : path;
+    return [`${file}: .gitattributes gives ${what} working-tree-encoding=${value}, so git may check out other bytes than it stores, and this check cannot judge the text. Remove that attribute.`];
+  });
 }
 
 function run(folder) {

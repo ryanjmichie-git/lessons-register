@@ -335,8 +335,9 @@ GitHub layer (`docs/github-setup.md`):
   Persian or Indic text, a soft hyphen, U+034F in Hebrew.
 - **The check reads every protected file as UTF-8** (BUG-104, BUG-108, BUG-109). A
   file that is not valid UTF-8 or holds a NUL byte fails, and so does one with a
-  `.gitattributes` `working-tree-encoding`, since git then checks out other bytes than
-  it stores. A file saved in another encoding whose bytes are also valid UTF-8 with no
+  `.gitattributes` `working-tree-encoding`, at its own path or, through a symlinked
+  folder, at its target's path, since git may then check out other bytes than it
+  stores. A file saved in another encoding whose bytes are also valid UTF-8 with no
   NUL (UTF-16 of text with no ASCII in it, UTF-7) is judged as that UTF-8: a tool that
   reads it in its own encoding could see a character the check did not. A binary file
   in a protected folder, such as an image or a font under `.claude/skills/<name>/`,
