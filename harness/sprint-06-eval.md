@@ -209,3 +209,80 @@ the folder passed with backslashes on Windows.
 
 - None new. BUG-104 is the second finding of "the check reads a file it cannot
   decode as clean" (red-team Q6 first): fix it as a class, per the fail-safe above.
+
+---
+
+## Round 2 (scoped): `git diff ce6c109..HEAD` (8d8603f, 32f9515)
+
+### Verdict: FAIL (one Critical: a false claim in LIMITATIONS, BUG-108)
+
+The fix closes BUG-104 as reported and the mutation test proves it, but the new
+LIMITATIONS line overstates it: a `working-tree-encoding` of `UTF-16LE` or `UTF-16BE`
+(no BOM) gives bytes that `isUtf8` accepts, and the check passes. Per
+`evals/criteria.md` "Severity", a false claim is Critical.
+
+### Scores that changed
+
+| Criterion | Round 1 | Round 2 | Threshold | Why |
+| --- | --- | --- | --- | --- |
+| Honesty | 9 | 7 | 9 | `docs/LIMITATIONS.md:336-337` says a `working-tree-encoding` UTF-16 checkout fails; scenario B below exits 0 (BUG-108) |
+| Friction | 9 | 9 | 8 | Binary files in protected folders now fail (scenario M), stated in `docs/LIMITATIONS.md:338-340` and `docs/github-setup.md:66-68`; message says what to do |
+
+Protection stays 10 under round 1's rule for this class (escalate only if an agent
+is shown to decode UTF-16): Claude Code's Read tool, given a UTF-16LE no-BOM file,
+decodes it as UTF-8 with NULs and says so, so a hidden U+202E shows up as a visible
+`. ` (tested on a probe file in the session scratchpad). Not tested: Cursor, Codex, or
+VS Code's own UTF-16 guess on zero-byte patterns. Other scores unchanged.
+
+### Evidence
+
+- `npm run verify`: tests 260, pass 260, fail 0; guard/dev 68/68, lessons/dev 17/17, critical 0.
+- `npm run evals -- --split holdout --quiet`: guard/holdout 17/17, lessons/holdout 7/7, critical 0.
+- Mutation: `kit/bin/check-instructions.mjs:73` `if (!isUtf8(bytes))` -> `if (false)`;
+  `node --test --test-reporter=tap kit/test/check-instructions.test.mjs` -> `not ok 14`,
+  `not ok 15` (both BUG-104 tests), pass 14 fail 2. File restored from a byte copy
+  (`cmp` equal), `git status --porcelain` empty.
+
+### Adversarial tries (git 2.53.0.windows.1; temp repos under the system temp folder, with a space in the path)
+
+| # | Scenario | isUtf8 | Result |
+| --- | --- | --- | --- |
+| A | BUG-104 repro: UTF-8 `CLAUDE.md` with U+202E committed, `working-tree-encoding=UTF-16LE-BOM`, re-checkout | false | exit 1, `CLAUDE.md: not UTF-8 text` (fixed) |
+| **B** | same, `working-tree-encoding=UTF-16LE` (no BOM), ASCII text + U+202E | true | **exit 0, `ok (1 instruction files)`** (BUG-108) |
+| **C** | same, `working-tree-encoding=UTF-16BE`, ASCII + U+200B | true | **exit 0** (BUG-108) |
+| D | same, `working-tree-encoding=UTF-16` (git writes a BOM) | false | exit 1 |
+| E | raw UTF-16LE file, no BOM, ASCII + U+202E | true | exit 0 (BUG-108) |
+| F | UTF-8 BOM then UTF-16LE bytes | true | exit 0 (BUG-108; a reader honouring the BOM sees NULs, not U+202E) |
+| G | UTF-32LE, no BOM | true | exit 0 (BUG-108) |
+| H | overlong 4-byte U+202E | false | exit 1 |
+| I | CESU-8 surrogate pair for U+E0041 | false | exit 1 |
+| J | lone surrogate `ED A0 80` | false | exit 1 |
+| K | NUL byte inside UTF-8 text | true | exit 0 (BUG-108 fix would catch it) |
+| L | control: real UTF-8 U+202E | true | exit 1, `1:4: U+202E` |
+| M | PNG under `.claude/skills/x/` | false | exit 1, names the file (documented friction) |
+| N | C1 control U+009B (CSI) | true | exit 0 (not Default_Ignorable; out of the spec's scope, as round 1 scenario V) |
+
+### BUG-108: [Critical] UTF-16 or UTF-32 without a BOM is valid UTF-8 byte-wise, so the "must be UTF-8" rule passes it; LIMITATIONS says it fails
+**Where:** `kit/bin/check-instructions.mjs:73` (`isUtf8` only); `docs/LIMITATIONS.md:336-337`
+("one a `.gitattributes` `working-tree-encoding` checks out as UTF-16, fails");
+`docs/github-setup.md:66-67`.
+**Expected:** a protected file checked out as UTF-16 by `.gitattributes` fails, as the docs say.
+**Actual:** with `working-tree-encoding=UTF-16LE` (or `UTF-16BE`) and a file whose text is
+ASCII plus BMP hidden characters, every byte is below 0x80, `isUtf8` is true, the
+decoded text holds `#\0 \0R\0...` and no Default_Ignorable code point: exit 0. The
+committed blob holds U+202E (`git cat-file -p HEAD:CLAUDE.md`).
+**Repro:** in a temp repo, commit `CLAUDE.md` = `# Rules` + U+202E + ` do x\n` (UTF-8),
+write `.gitattributes` = `CLAUDE.md working-tree-encoding=UTF-16LE`, delete and
+`git checkout -- CLAUDE.md`, then `node kit/bin/check-instructions.mjs <repo>` -> `check-instructions: ok (1 instruction files)`, exit 0.
+**Fix:** keep the class closed, fail-safe: also fail a protected file that holds a NUL
+byte (`bytes.includes(0)`): no instruction file has one, and any UTF-16/32 text with
+one ASCII character has one. Belt and braces for the git vector: fail a protected file
+for which `git check-attr working-tree-encoding` is set. Residual to put in LIMITATIONS
+if kept: UTF-16 text with no ASCII at all (no space, no newline) can still pass.
+Then add scenarios B, C, E, G, K as tests next to the two BUG-104 tests, and fix
+`LIMITATIONS.md:336-337` to say exactly what fails.
+
+### Proposed lessons
+
+- "Not valid UTF-8" is not "UTF-8 text": ASCII in UTF-16 without a BOM is valid UTF-8.
+  A fail-safe encoding rule also rejects NUL bytes. Source: `harness/sprint-06-eval.md`, BUG-108.
