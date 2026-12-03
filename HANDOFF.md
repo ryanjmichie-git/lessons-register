@@ -4,8 +4,10 @@ Date: 2026-12-02. Sprint 04b merged (pull request #5, `d3b9856`). Sprint 05, spe
 the user-level install: contract, build, four evaluator rounds (FAIL, FAIL, PASS, PASS;
 rounds 2 to 4 scoped), code-simplifier (no change). Claude Code VS Code extension on
 Windows 11 (version not checked), Node 24. Branch `feature/05-user-install`, 16 commits
-on `main` (`d3b9856`), plus the handoff commits. Pushed; pull request #6 is open, CI
-green on both legs after one rerun (see the flake below); not merged.
+on `main` (`d3b9856`), plus the handoff commits. Pull request #6 merged by Claude at the
+maintainer's request (`e2c4e87`, 2026-12-03); CI on `main` green on both legs (run
+47015085761). This handoff is committed on `feature/05b-unc-git-lookup`, made from
+`e2c4e87`; not pushed.
 
 ## Built
 
@@ -103,8 +105,8 @@ Subagent tokens (harness count): evaluator round 1 78.6k (budget 80k), round 2 6
 
 ## What's next
 
-1. The maintainer reviews and merges pull request #6 (https://github.com/ryanjmichie-git/lessons-register/pull/6). Its body lists the known issues: BUG-092, 093, 094, 101, 102, 103; the `774eeae` subject.
-2. After the merge: BUG-089 on its own branch (`docs/LIMITATIONS.md`, guard real constraints).
+1. The maintainer closes this session, upgrades Claude Code to 2.1.295+, runs `node kit/bin/install-guard.mjs` (dry run) and then `--apply` on the real profile, and the README's AC-04.3 check once. Record the version, the date and the result here. Then, with approval, add `"onFailure": "block"` to this repo's guard entry in `.claude/settings.json`.
+2. BUG-089 on `feature/05b-unc-git-lookup`. Still open at `e2c4e87`, re-run 2026-12-03 in a temp repo on `main`: a Write to the register through `C:\...` gets deny; through `\\?\UNC\localhost\C$\...` it gets ask, "The guard could not decide (UNKNOWN: unknown error, stat '\\localhost\HEAD')". Fix suggestion (`harness/sprint-04b-eval.md`, round 3): strip `\\?\UNC\` to `\\` before the CLI's git and real-path lookups, as `normalize()` does for `decide`; add the form to the CLI test; remove the BUG-089 bullet from `docs/LIMITATIONS.md`. Known issues of pull request #6 (BUG-092, 093, 094, 101, 102, 103) stay deferred.
 3. A flaky Stop gate test, on its own branch: `kit/test/stop-verify.test.mjs:296` ("decision 8: identical failures match when long output moves the 4,000-character cut") failed once on ubuntu-latest (run 47011078300, first attempt) and passed on the rerun. It passed on ubuntu-latest in the eight earlier runs since sprint 03, and in 40 isolated runs on Windows. Ruled out: chunk boundaries (the shape rule at `kit/bin/stop-verify.mjs:141` gave the same shape for 20,000 random chunkings of the test's output). Not ruled out: the check's output cut short when `check.cjs` calls `process.exit(1)` right after 300 lines, or the gate's 1-second read after the shell exits (`PIPE_GRACE_MS`, `kit/bin/stop-verify.mjs:25`) running out on a busy runner. Needs a Linux run to reproduce (WSL here has no Node).
 4. Upgrade Claude Code to 2.1.295+, then run the README's AC-04.3 check once and record the date here; add `"onFailure": "block"` to this repo's guard entry.
 5. Sprint 6: spec 06, GitHub enforcement, from the updated `main`.
