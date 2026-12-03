@@ -3,8 +3,10 @@
 // settings, skills, hooks, the lessons register, its copies and the config) holds a
 // character a person cannot see but an agent reads: any code point Unicode marks
 // Default_Ignorable (bidirectional controls, zero-width characters, tags, variation
-// selectors and more), the "rules file backdoor". Whole emoji sequences are allowed,
-// and so is a byte order mark as a file's first character.
+// selectors and more), the "rules file backdoor", or a control character other than
+// tab, line feed and carriage return (an escape code can hide text in a terminal).
+// Whole emoji sequences are allowed, and so is a byte order mark as a file's first
+// character. A protected file must be UTF-8 text.
 //
 // Usage: node check-instructions.mjs [folder]
 // Checks every file git lists in the folder's repository, tracked or untracked and
@@ -44,6 +46,8 @@ const NAMES = new Map([
   [0xfeff, "ZERO WIDTH NO-BREAK SPACE"],
 ]);
 const nameOf = (cp) => NAMES.get(cp) ?? (cp >= 0xe0000 && cp <= 0xe007f ? "TAG CHARACTER" : "");
+// C0 and C1 controls (category Cc) but tab; lines are already split at LF and CR.
+const isControl = (cp) => (cp < 0x20 && cp !== 0x09) || (cp >= 0x7f && cp <= 0x9f);
 
 // git finds the repository from the folder: GIT_DIR or GIT_WORK_TREE could point it elsewhere.
 const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !["GIT_DIR", "GIT_WORK_TREE"].includes(key.toUpperCase())));
@@ -57,7 +61,7 @@ function hidden(text, file) {
     for (const c of line.replace(EMOJI, (emoji) => "x".repeat([...emoji].length))) {
       col += 1;
       const cp = c.codePointAt(0);
-      if (!IGNORABLE.test(c) || (cp === 0xfeff && i === 0 && col === 1)) continue;
+      if (!(IGNORABLE.test(c) || isControl(cp)) || (cp === 0xfeff && i === 0 && col === 1)) continue;
       const code = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
       const name = nameOf(cp);
       found.push(`${file}:${i + 1}:${col}: ${code}${name ? ` ${name}` : ""} is invisible and can hide or reorder the text an agent reads. Delete it.`);
@@ -68,9 +72,10 @@ function hidden(text, file) {
 
 // Any other encoding (UTF-16, Latin-1, one a .gitattributes working-tree-encoding gives
 // on checkout) would hide the characters from this check but maybe not from an agent.
+// UTF-16 or UTF-32 without a BOM can be valid UTF-8 byte by byte, but holds NUL bytes.
 function read(path, file) {
   const bytes = readFileSync(path);
-  if (!isUtf8(bytes)) {
+  if (!isUtf8(bytes) || bytes.includes(0)) {
     return [`${file}: not UTF-8 text, so this check cannot read it as an agent might. Save it as UTF-8, or keep binary files out of the folders agents load.`];
   }
   return hidden(bytes.toString("utf8"), file);
