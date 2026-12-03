@@ -329,11 +329,27 @@ GitHub layer (`docs/github-setup.md`):
   section 6). The guard folds case on Windows and macOS, so a `Claude.md` is guarded
   in the session but has no code owner. CI's `check-instructions` judges case as the
   runner's disk does: on `ubuntu-latest`, `Claude.md` is not a protected file.
-- **check-instructions knows a fixed list of characters**: bidirectional controls,
-  zero-width characters and Unicode tags. Other invisible or look-alike characters
-  (a Cyrillic `а` for a Latin `a`) pass. It reads every file as UTF-8, so a file saved
-  as UTF-16 is not checked for them. It also fails on legitimate uses: U+200D inside
-  an emoji sequence, U+200C in Persian or Indic text.
+- **check-instructions catches what Unicode marks invisible**
+  (`Default_Ignorable_Code_Point`), not look-alikes: a Cyrillic `а` for a Latin `a`
+  passes, and so does U+2028. It reads every file as UTF-8, so a file saved as UTF-16
+  is not checked. It fails on legitimate uses outside an emoji: U+200C in Persian or
+  Indic text, a soft hyphen, U+034F in Hebrew; and on a binary file in a protected
+  folder whose bytes happen to decode as one (red-team F6).
+- **check-instructions sees only files git lists** (red-team F3, F5, F8,
+  `evals/proposed/2026-12-03-ci.md`). An ignored `CLAUDE.local.md` or
+  `.claude/settings.local.json` is never checked, though the guard asks before an
+  edit to either; nor is a file listed in `.git/info/exclude`, a file in a submodule
+  or nested repository, or a file a CLAUDE.md imports with `@path` that the guard
+  does not protect.
+- **A symlinked folder is guarded only through the link.** The check follows a tracked
+  link such as `.claude/skills -> ../docs/x`, but the guard judges an edit at the path
+  it is given: an edit to `docs/x/deploy/SKILL.md` is allowed without a prompt, though
+  agents load it as a skill (red-team F4).
+- **A pull request may change the workflow it is checked by.** A `pull_request` run
+  uses the pull request's merge commit (`docs/research/github-actions-refs.md`,
+  section 3), so an edit to `verify.yml` may drop a check in that same run; this has
+  not been tried. The guard asks before that edit in the session, and CODEOWNERS
+  names the owner, but only required code-owner review stops it at merge (red-team Q4).
 - **A solo maintainer cannot require code owner review** without blocking their own
   pull requests (`docs/github-setup.md`, section 4); until there is a second reviewer,
   CODEOWNERS only names who owns what.

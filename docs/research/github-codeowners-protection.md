@@ -86,6 +86,10 @@ Sources: https://docs.github.com/en/rest/branches/branch-protection (update) ; h
 - Confirmed by the main session, 2026-12-03, from https://www.unicode.org/Public/UCD/latest/ucd/UnicodeData.txt (Unicode 18.0.0), field 1:
   every name above, the 12 bidi and the 5 zero-width, matches; all are category `Cf`. In the Tags block, U+E0001 LANGUAGE TAG and
   U+E0020..U+E007F (TAG SPACE, TAG LATIN CAPITAL LETTER A, ..., TAG TILDE, CANCEL TAG) are assigned; U+E0000 and U+E0002..U+E001F are not listed.
+- Run by the main session, 2026-12-03, Node 24.14.1: `/\p{Default_Ignorable_Code_Point}/u` matches every code point above, and
+  U+00AD, U+034F, U+115F, U+180E, U+2061..U+2064, U+206A..U+206F, U+3164, U+FE0F, U+E0100..U+E01EF; not U+2028. With
+  `\p{Bidi_Control}` it matches 4,174 code points (Bidi_Control adds none). `/\p{RGI_Emoji}/v` matches a ZWJ family, U+2764 U+FE0F
+  and the Scotland tag flag whole; after U+1F600, U+E0100.. are left over. Property definition: https://www.unicode.org/reports/tr44/ (not read).
 - Tag characters U+E0000..U+E007F as a prompt-injection vector (secondary, labelled; search-result summaries, pages not fetched):
   Microsoft Security Blog 2026-09-03 "ASCII smuggling" (block is "a shadow copy of the printable ASCII characters");
   Cisco https://blogs.cisco.com/ai/understanding-and-mitigating-unicode-tag-prompt-injection ;

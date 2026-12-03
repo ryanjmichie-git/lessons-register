@@ -29,11 +29,20 @@ the last line that matches a path wins
 
 `check-instructions.mjs` reads the guard to know which files are protected, so the
 three scripts stay together in one folder. If you use the kit's settings template,
-the guard is already in `.claude/hooks/`.
+the guard is already in `.claude/hooks/`. If you keep them elsewhere, change the
+workflow's `KIT:` line.
 
-## 2. Make verify run both checks
+## 2. The checks in CI and in verify
 
-The workflow runs `npm run verify`. In `package.json`:
+The workflow runs `check-lessons` and `check-instructions` as their own steps, then
+`npm run verify` for your own checks. The kit's checks live in the workflow file,
+which the guard and CODEOWNERS cover, so a change to `package.json` cannot switch
+them off in CI. If `.lessons-register.json` sets another `verify` command, put the
+same command in the workflow's last step. If verify needs packages, add an install
+step before it.
+
+The Stop gate runs only your verify command, so add both checks to it too, for the
+session:
 
 ```json
 "scripts": {
@@ -41,18 +50,21 @@ The workflow runs `npm run verify`. In `package.json`:
 }
 ```
 
-Replace `npm test` with your own checks. If `.lessons-register.json` sets another
-`verify` command for the Stop gate, put the same command in the workflow's last step.
-If verify needs packages, add an install step before it.
+Replace `npm test` with your own checks. CI then runs the two kit checks twice; on
+this repository each takes under a quarter of a second on Windows.
 
 `check-instructions` lists your repository's files with git, tracked and untracked
 but not ignored, and keeps the ones the guard protects: instruction files, settings,
-skills, hooks, the register, its copies and the config. It fails on each bidirectional
-control (U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), zero-width
-character (U+200B, U+200C, U+200D, U+2060, and U+FEFF after a file's first
-character) and Unicode tag (U+E0000 to U+E007F). A person does not see them, and an
-agent reads them (`docs/research/github-codeowners-protection.md`, section 10). Each
-problem is one line:
+skills, hooks, the register, its copies and the config. A tracked link to a folder is
+followed, and each file under it is judged at its path through the link. It fails on
+every code point Unicode marks `Default_Ignorable_Code_Point`: bidirectional controls
+(U+202A to U+202E, U+2066 to U+2069, U+200E, U+200F, U+061C), zero-width characters
+(U+200B to U+200D, U+2060, and U+FEFF after a file's first character), tags (U+E0000
+to U+E007F), variation selectors, the soft hyphen and others, 4,174 in all. A person
+does not see them, and an agent reads them
+(`docs/research/github-codeowners-protection.md`, section 10). A whole emoji, such as
+a family joined with U+200D or a flag spelled in tags, passes. Each problem is one
+line:
 
 ```
 CLAUDE.md:2:18: U+202E RIGHT-TO-LEFT OVERRIDE is invisible and can hide or reorder the text an agent reads. Delete it.
