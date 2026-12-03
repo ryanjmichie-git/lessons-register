@@ -240,6 +240,49 @@ test("BUG-104: a .gitattributes working-tree-encoding that checks CLAUDE.md out 
   assert.match(r.out, /^CLAUDE\.md: not UTF-8 text/m);
 });
 
+test("BUG-108: UTF-16 or UTF-32 without a BOM, or a NUL byte in UTF-8, is not UTF-8 text", (t) => {
+  const text = `# Rules${RLO} do x\n`;
+  const utf32le = Buffer.concat([...text].map((c) => {
+    const b = Buffer.alloc(4);
+    b.writeUInt32LE(c.codePointAt(0));
+    return b;
+  }));
+  const dir = repo(t, {
+    "CLAUDE.md": Buffer.from(text, "utf16le"),
+    "AGENTS.md": Buffer.from(text, "utf16le").swap16(),
+    ".claude/rules/a.md": Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text, "utf16le")]),
+    ".claude/rules/b.md": utf32le,
+    ".claude/rules/c.md": Buffer.concat([Buffer.from("# Rules"), Buffer.from([0x00]), Buffer.from(" do x\n")]),
+  });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  const notText = r.lines.filter((line) => line.includes(": not UTF-8 text")).map((line) => line.split(":")[0]).sort();
+  assert.deepEqual(notText, [".claude/rules/a.md", ".claude/rules/b.md", ".claude/rules/c.md", "AGENTS.md", "CLAUDE.md"], r.out);
+});
+
+test("BUG-108: a .gitattributes working-tree-encoding of UTF-16LE, without a BOM, fails", (t) => {
+  const dir = repo(t, { "CLAUDE.md": `# Rules${RLO}\n` });
+  git(dir, "add", "-A");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x");
+  write(dir, ".gitattributes", "CLAUDE.md working-tree-encoding=UTF-16LE\n");
+  rmSync(join(dir, "CLAUDE.md"));
+  git(dir, "checkout", "--", "CLAUDE.md");
+  const bytes = readFileSync(join(dir, "CLAUDE.md"));
+  if (bytes[0] !== 0x23 || bytes[1] !== 0x00) return t.skip("git here does not re-encode on checkout");
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^CLAUDE\.md: not UTF-8 text/m);
+});
+
+test("R6.4: control characters other than tab, line feed and carriage return fail, one line each", (t) => {
+  const esc = ch(0x1b);
+  const dir = repo(t, { "CLAUDE.md": `a${esc}[8mhidden${esc}[0m\r\nb${ch(0x08)}\nc${ch(0x85)}\n\td${ch(0x0c)}\n` });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(reported(r).map((line) => line.split(": ")[0]), ["CLAUDE.md:1:2", "CLAUDE.md:1:12", "CLAUDE.md:2:2", "CLAUDE.md:3:2", "CLAUDE.md:4:3"]);
+  assert.match(reported(r)[0], /^CLAUDE\.md:1:2: U\+001B /);
+});
+
 test("R6.4 friction: the kit's own scripts pass the check as an adopter's .claude/hooks copies", (t) => {
   const dir = repo(t, { "CLAUDE.md": "# Rules\n" });
   const scripts = readdirSync(BIN).filter((name) => name.endsWith(".mjs"));
