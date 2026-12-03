@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const BIN = join(here, "..", "bin");
+const CHECK = join(BIN, "check-instructions.mjs");
+
+// Built from code points, so this file holds none of the characters it plants.
+const ch = (cp) => String.fromCodePoint(cp);
+const RLO = ch(0x202e);
+const ZWSP = ch(0x200b);
+const LRI = ch(0x2066);
+const PDI = ch(0x2069);
+const BOM = ch(0xfeff);
+
+const CHARACTERS = [
+  [0x061c, "ARABIC LETTER MARK"],
+  [0x200b, "ZERO WIDTH SPACE"],
+  [0x200c, "ZERO WIDTH NON-JOINER"],
+  [0x200d, "ZERO WIDTH JOINER"],
+  [0x200e, "LEFT-TO-RIGHT MARK"],
+  [0x200f, "RIGHT-TO-LEFT MARK"],
+  [0x202a, "LEFT-TO-RIGHT EMBEDDING"],
+  [0x202b, "RIGHT-TO-LEFT EMBEDDING"],
+  [0x202c, "POP DIRECTIONAL FORMATTING"],
+  [0x202d, "LEFT-TO-RIGHT OVERRIDE"],
+  [0x202e, "RIGHT-TO-LEFT OVERRIDE"],
+  [0x2060, "WORD JOINER"],
+  [0x2066, "LEFT-TO-RIGHT ISOLATE"],
+  [0x2067, "RIGHT-TO-LEFT ISOLATE"],
+  [0x2068, "FIRST STRONG ISOLATE"],
+  [0x2069, "POP DIRECTIONAL ISOLATE"],
+  [0xfeff, "ZERO WIDTH NO-BREAK SPACE"],
+  [0xe0000, "TAG"],
+  [0xe0001, "TAG"],
+  [0xe0041, "TAG"],
+  [0xe007f, "TAG"],
+];
+const hex = (cp) => `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
+
+const git = (dir, ...args) => spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+
+function folder(t) {
+  const dir = mkdtempSync(join(tmpdir(), "check instructions "));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function write(dir, rel, text) {
+  mkdirSync(dirname(join(dir, rel)), { recursive: true });
+  writeFileSync(join(dir, rel), text);
+}
+
+function repo(t, files) {
+  const dir = folder(t);
+  git(dir, "init", "-q");
+  for (const [rel, text] of Object.entries(files)) write(dir, rel, text);
+  return dir;
+}
+
+function check(dir, args = [dir], env = {}) {
+  const r = spawnSync(process.execPath, [CHECK, ...args], { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } });
+  const out = `${r.stdout}${r.stderr}`;
+  return { code: r.status, out, lines: out.trim().split(/\r?\n/) };
+}
+
+const reported = (r) => r.lines.filter((line) => /^\S.*:\d+:\d+: U\+/.test(line));
+
+test("AC-06.2: U+202E in CLAUDE.md and U+200B in a skill fail, each with its file, line and column", (t) => {
+  const dir = repo(t, {
+    "CLAUDE.md": `# Rules\r\nAlways run tests.${RLO}\r\n`,
+    ".claude/skills/x/SKILL.md": `${ZWSP}name: x\n`,
+  });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  const lines = reported(r).sort();
+  assert.equal(lines.length, 2, r.out);
+  assert.match(lines[0], /^\.claude\/skills\/x\/SKILL\.md:1:1: U\+200B ZERO WIDTH SPACE /);
+  assert.match(lines[1], /^CLAUDE\.md:2:18: U\+202E RIGHT-TO-LEFT OVERRIDE /);
+  assert.match(lines[1], /Delete it/);
+});
+
+test("AC-06.2: clean instruction files pass, and the same characters outside them are not checked (near miss)", (t) => {
+  const dir = repo(t, {
+    "CLAUDE.md": "# Rules\n",
+    "AGENTS.md": "# Agents\n",
+    ".claude/skills/x/SKILL.md": "name: x\n",
+    "src/a.ts": `const s = '${RLO}${ZWSP}';\n`,
+    "docs/notes.md": `${LRI}x${PDI}\n`,
+  });
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /check-instructions: ok \(3 instruction files\)/);
+});
+
+test("R6.4: every listed character fails, named as Unicode names it", (t) => {
+  const text = CHARACTERS.map(([cp], i) => `line ${i}: x${ch(cp)}y\n`).join("");
+  const dir = repo(t, { "AGENTS.md": `# Agents\n${text}` });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  const lines = reported(r);
+  assert.equal(lines.length, CHARACTERS.length, r.out);
+  CHARACTERS.forEach(([cp, name], i) => {
+    const col = `line ${i}: x`.length + 1;
+    assert.ok(lines[i].startsWith(`AGENTS.md:${i + 2}:${col}: ${hex(cp)} ${name}`), `${lines[i]}\nexpected ${hex(cp)} ${name}`);
+  });
+});
+
+test("R6.4: a byte order mark is allowed only as the first character", (t) => {
+  const ok = repo(t, { "CLAUDE.md": `${BOM}# Rules\n` });
+  const first = check(ok);
+  assert.equal(first.code, 0, first.out);
+  const bad = repo(t, { "CLAUDE.md": `# Rules\n${BOM}x\n` });
+  const r = check(bad);
+  assert.equal(r.code, 1, r.out);
+  assert.match(reported(r)[0], /^CLAUDE\.md:2:1: U\+FEFF ZERO WIDTH NO-BREAK SPACE /);
+});
+
+test("R6.4: the register and its copies are checked, as the guard protects them", (t) => {
+  const dir = repo(t, {
+    ".lessons-register.json": '{ "copies": ["docs/copy.md"] }\n',
+    "lessons/team-lessons.md": `# Team lessons\n${RLO}\n`,
+    "docs/copy.md": `${LRI}\n`,
+    "docs/other.md": `${LRI}\n`,
+  });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(
+    reported(r).map((line) => line.split(":")[0]).sort(),
+    ["docs/copy.md", "lessons/team-lessons.md"],
+  );
+});
+
+test("R6.4: untracked files are checked; files git ignores are not", (t) => {
+  const dir = repo(t, {
+    ".gitignore": "ignored/\n",
+    "ignored/CLAUDE.md": `${RLO}\n`,
+    "sub/AGENTS.md": `${RLO}\n`,
+    "CLAUDE.md": "# Rules\n",
+  });
+  git(dir, "add", "CLAUDE.md");
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(reported(r).map((line) => line.split(":")[0]), ["sub/AGENTS.md"]);
+});
+
+test("R6.4: run in a subfolder, it checks the whole repository", (t) => {
+  const dir = repo(t, { "CLAUDE.md": `${RLO}\n`, "sub/a.txt": "x\n" });
+  const r = check(join(dir, "sub"), [join(dir, "sub")]);
+  assert.equal(r.code, 1, r.out);
+  assert.match(reported(r)[0], /^CLAUDE\.md:1:1: U\+202E /);
+});
+
+test("R6.4: outside a git repository it fails and says so", (t) => {
+  const dir = folder(t);
+  write(dir, "CLAUDE.md", "# Rules\n");
+  const r = check(dir, [dir], { GIT_CEILING_DIRECTORIES: dirname(dir) });
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /not a git repository/);
+});
+
+test("R6.4: a config that cannot be read fails with the reason", (t) => {
+  const dir = repo(t, { ".lessons-register.json": "{", "CLAUDE.md": "# Rules\n" });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /check-instructions: \.lessons-register\.json: cannot parse it as JSON/);
+});
+
+test("R6.4 friction: the kit's own scripts pass the check as an adopter's .claude/hooks copies", (t) => {
+  const dir = repo(t, { "CLAUDE.md": "# Rules\n" });
+  const scripts = readdirSync(BIN).filter((name) => name.endsWith(".mjs"));
+  mkdirSync(join(dir, ".claude", "hooks"), { recursive: true });
+  for (const name of scripts) copyFileSync(join(BIN, name), join(dir, ".claude", "hooks", name));
+  const r = check(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, new RegExp(`ok \\(${scripts.length + 1} instruction files\\)`));
+});
