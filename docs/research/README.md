@@ -9,7 +9,6 @@ Planned topics (from the specs):
 | File | Questions | Needed by |
 | --- | --- | --- |
 | `claude-code-hooks.md`, a second part | When edited hooks take effect | spec 03 (AC-03.3) |
-| `cloud-agents.md` | Do Claude Code on the web, Cursor background agents and Codex cloud run project hooks? | spec 06 |
 
 Written:
 
@@ -23,6 +22,8 @@ Written:
 | `claude-code-hooks.md` | PreToolUse input fields for Edit, Write and NotebookEdit; output shape and exit codes; `onFailure` and timeouts; what a hook "ask" does in each mode and in `claude -p`; matcher syntax; exec form on Windows; Claude Code's own protected paths; hooks in subagents; every file Claude Code loads | spec 02 |
 | `claude-code-user-install.md` | Whether `~/.claude` has a documented hooks folder; which variables are substituted in hook `args`; hook working directory; unknown settings fields, invalid JSON, schema, BOM, whether Claude Code rewrites `~/.claude/settings.json`; what disables a user hook; when a user-settings hook takes effect; `Edit(//**/...)` rules on Windows | spec 04 (R4.2, R4.5) |
 | `cursor-codex-hooks.md` | Cursor and Codex hook events, and whether one fires before a file edit; their input, output and config locations; Codex approval and sandbox modes; the instruction files each loads; hooks in cloud agents | spec 02, 04, 05 |
+| `cloud-agents.md` | Do Claude Code on the web, claude-code-action, Cursor cloud agents, Codex cloud and the Copilot coding agent run project hooks; how their work reaches the repo | spec 06 (R6.5) |
+| `github-codeowners-protection.md` | CODEOWNERS syntax and location; branch protection and ruleset API calls; self-approval and admin bypass; checkout and setup-node versions; macos-latest; hidden and bidirectional Unicode | spec 06 (R6.1 to R6.4) |
 
 Already confirmed while the scaffold was built (2026-12-01), to be re-checked:
 `tool_input.file_path` is absolute for Read, Edit and Write; `permissionDecision` is
