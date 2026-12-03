@@ -40,7 +40,7 @@ function readSettings(file) {
   if (!existsSync(file)) return undefined;
   let settings;
   try {
-    settings = JSON.parse(readFileSync(file, "utf8").replace(/^﻿/, ""));
+    settings = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
   } catch (error) {
     throw new Error(`${file} is not valid JSON (${error.message}). Fix it and run this again. Nothing was written.`);
   }

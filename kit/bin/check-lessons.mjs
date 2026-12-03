@@ -45,7 +45,7 @@ export function loadConfig(root) {
   if (json === null) return config;
   let raw;
   try {
-    raw = JSON.parse(json.replace(/^﻿/, ""));
+    raw = JSON.parse(json.replace(/^\uFEFF/, ""));
   } catch (error) {
     throw new Error(`${CONFIG}: cannot parse it as JSON: ${error.message}`);
   }
