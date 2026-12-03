@@ -1,0 +1,31 @@
+name: verify
+
+# Runs on every pull request, whoever opened it, including agents that run in the
+# cloud and skip local hooks. Set this check as required on main (docs/github-setup.md).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    # Paths, case rules and shells differ by OS, and the kit is Windows first.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The lesson check compares the branch with its merge base.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # The same command as "verify" in .lessons-register.json (default npm run verify).
+      # It must run check-lessons and check-instructions. If it needs packages, install
+      # them in a step before this one.
+      - run: npm run verify
