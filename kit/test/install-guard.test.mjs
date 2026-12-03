@@ -3,7 +3,7 @@
 // at a temp folder too, so no run can reach the real home folder (R4.6).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -68,6 +68,7 @@ const OTHER = {
     PreToolUse: [
       { matcher: "Bash", hooks: [{ type: "command", command: "node", args: ["/opt/hooks/bash-log.mjs"] }] },
       { matcher: "Edit|Write", hooks: [{ type: "command", command: "my-check" }] },
+      { matcher: "Write", hooks: [{ type: "command", command: "node", args: ["/opt/other/guard-instructions.mjs"] }] },
     ],
     Stop: [{ hooks: [{ type: "command", command: "npm", args: ["run", "verify"], timeout: 600 }] }],
   },
@@ -240,6 +241,31 @@ test("BUG-090: two spellings of one config folder share one entry, and --remove 
   assert.equal(r.code, 0, r.err);
   assert.deepEqual(readSettings(h), OTHER);
   assert.equal(existsSync(copyPath(config(h))), false);
+});
+
+test("BUG-095: --remove keeps the copy while an entry under another spelling of the folder still runs it", () => {
+  const h = home();
+  const link = `${h} link`;
+  symlinkSync(h, link, "junction");
+  assert.equal(install(["--apply", "--home", h]).code, 0);
+  assert.equal(install(["--apply", "--home", link]).code, 0);
+  const r = install(["--remove", "--home", link]);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse, [entry(copyPath(config(h)))]);
+  assert.ok(existsSync(copyPath(config(h))), "the entry left still runs the copy");
+  assert.match(r.out, /kept/);
+  assert.equal(install(["--remove", "--home", h]).code, 0);
+  assert.deepEqual(readSettings(h), {});
+  assert.equal(existsSync(copyPath(config(h))), false);
+});
+
+test("BUG-096: a user's handler with a relative path is never taken as the kit's", () => {
+  const h = home();
+  const mine = { matcher: "Bash", hooks: [{ type: "command", command: "node", args: [join("hooks", "lessons-register", "guard-instructions.mjs")] }] };
+  writeSettings(h, { hooks: { PreToolUse: [mine] } });
+  const r = spawnSync(process.execPath, [INSTALL, "--apply", "--home", h], { cwd: config(h), encoding: "utf8", env: env() });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse, [mine, entry(copyPath(config(h)))]);
 });
 
 test("R4.4: --remove with nothing installed says so and writes nothing", () => {
