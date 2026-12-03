@@ -18,7 +18,9 @@ settings, so it protects instruction files in every folder.
 - **R4.5** Malformed `settings.json`: refuse with a clear message; write nothing.
 - **R4.6** `--home <dir>` points the script at another home folder. Tests always use
   it with a temp folder. Nothing in the test suite may touch the real home folder.
-- **R4.7** Cursor: only if Cursor documents user-level hooks; otherwise say so.
+- **R4.7** Cursor: the installer does not wire Cursor. Cursor documents user hooks
+  (`~/.cursor/hooks.json`), but its `preToolUse` does not enforce "ask" and documents
+  no file path (ADR 0006). The installer's output says so.
 
 ## Acceptance criteria
 
