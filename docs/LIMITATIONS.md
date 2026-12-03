@@ -119,6 +119,26 @@ Stop gate (`kit/bin/stop-verify.mjs`):
   `CLAUDE_PROJECT_DIR`. In a worktree Claude enters later, or after a `cd` into
   another repo, the gate still checks the first project.
 
+User-level install (`kit/bin/install-guard.mjs`):
+
+- **The hook only.** It adds the guard's PreToolUse entry to the user's settings, not
+  the template's `ask` rules and not the Stop gate. Those stay per repo.
+- **The copy does not update itself.** After you update the kit, run `--apply` again;
+  it replaces the copy and the entry.
+- **It rewrites `settings.json` in its own spacing** (2 spaces, key order kept, a
+  leading byte-order mark dropped). The backup beside it holds the file as it was.
+  `--remove` leaves the `hooks` folder it made, empty.
+- **Cursor is not wired at user level** (R4.7, ADR 0006). Cursor documents user hooks
+  in `~/.cursor/hooks.json`, but its `preToolUse` does not enforce "ask".
+- **It runs from the shell, which the guard does not see.** An agent that runs
+  `install-guard.mjs --remove`, or changes `settings.json` with a shell command, goes
+  past it. An Edit or Write to the settings file or to the copy asks, since both sit
+  under paths the guard protects.
+- **The entry names an absolute path.** If the copy is deleted by hand, every edit is
+  blocked (with `"onFailure": "block"`, a hook that fails blocks); use `--remove`. If
+  `CLAUDE_CONFIG_DIR` changes later, the entry stays in the old folder's settings,
+  which Claude Code no longer reads; run `--apply` again.
+
 Loading the lessons (`kit/bin/sync-lessons.mjs`, the AGENTS.md block, the skill):
 
 - **Only the top folder's AGENTS.md and AGENTS.override.md carry the block.** Codex
@@ -203,6 +223,11 @@ Guard hook:
 - **Speed.** On Windows the hook adds about 70 ms to each file edit in a repo, and
   about 50 ms outside one, git calls included (median of 20 runs on Windows 11,
   2026-12-02). A file inside a repo that sits in another repo takes one more git call.
+- **One path form to the register asks instead of deny** (BUG-089,
+  `harness/sprint-04b-eval.md`, round 3). On Windows, a Write to the register through
+  `\\?\UNC\localhost\C$\...` gets the guard's fail-closed "could not decide" ask, not
+  the deny the other forms of that path get: the git lookup fails on that form. The
+  edit is still stopped. A fix is planned on its own branch.
 
 Stop gate:
 
@@ -238,6 +263,24 @@ Stop gate:
   block. These paths are checked once, before verify runs; a link that appears while
   verify runs is not seen. As with the state file itself, this takes the shell, which
   the guard does not see.
+
+User-level install (`docs/research/claude-code-user-install.md` §3 to §5):
+
+- **User hooks can be off.** `"disableAllHooks": true` in the user's settings (the
+  installer says so when it sees it there), or in a project's settings or
+  `--settings`, which the docs show taking precedence over the user's for this key;
+  `allowManagedHooksOnly` in managed settings; `claude --safe-mode`; and Claude Code
+  cloud sessions, which do not read the user's settings. Then the guard does not run.
+- **A settings file that fails validation does not load**, hooks included. An
+  interactive session shows a dialog; `claude -p` skips the file.
+- **Older Claude Code.** The entry sets `"onFailure": "block"`, which needs v2.1.295 or
+  later. What older versions do with it is not documented; at worst the whole user
+  settings file would not load. Upgrade first.
+- **Claude Code rewrites the user's `settings.json`** when a user setting is saved
+  (`/config`, `/model`). Whether it keeps the hook entry is not documented; a dry run
+  shows whether the entry is still there.
+- **In a repo that also has the template's hook, both run,** so each edit waits for
+  two guards.
 
 Loading the lessons:
 
@@ -297,3 +340,6 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
   AGENTS.md block and the skill from `.claude/skills/` has not been seen in a live
   session; nor has Codex loading the block.
 - **The propose-lesson skill in a live session** (AC-05.5): the README's manual check.
+- **The user-level install in a live session** (AC-04.3): the README's manual check.
+  The tests run the written entry's command with no shell, as Claude Code's exec form
+  does, but not inside Claude Code.
