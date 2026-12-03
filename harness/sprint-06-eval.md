@@ -286,3 +286,92 @@ Then add scenarios B, C, E, G, K as tests next to the two BUG-104 tests, and fix
 
 - "Not valid UTF-8" is not "UTF-8 text": ASCII in UTF-16 without a BOM is valid UTF-8.
   A fail-safe encoding rule also rejects NUL bytes. Source: `harness/sprint-06-eval.md`, BUG-108.
+
+## Round 3 (scoped)
+
+Scope: `git diff c2ff399..HEAD` (`135129d`, `a7c61bc`, `4a6d26f`). Scenarios built by a
+script in the session scratchpad, each in a fresh git repo under the system temp folder
+(folder name with a space), `core.autocrlf=false`.
+
+### Verdict: FAIL (one Critical: the new LIMITATIONS and setup-doc lines are false again, BUG-109)
+
+BUG-108's repro and all five round 2 dodges now fail, both new rules survive a
+mutation, verify and holdout are green. But "holds a NUL byte" is not true of all
+UTF-16: text whose every UTF-16 code unit has both bytes in 0x20-0x7E (CJK and
+punctuation, one line) has no NUL, is valid UTF-8, and passes. A `.gitattributes`
+`working-tree-encoding=UTF-16LE` (or `UTF-16BE`, or `UTF-7`) then commits a blob that
+holds U+202E while CI's checkout passes. Process note: `a7c61bc` was committed with
+verify red (262/263, the AC-00.2 import rule read a `Buffer.from("...")` string in the
+new test as an import); `4a6d26f` fixed the test. Per CLAUDE.md "a turn cannot end red".
+
+### Scores that changed
+
+| Criterion | Round 2 | Round 3 | Threshold | Why |
+| --- | --- | --- | --- | --- |
+| Honesty | 7 | 7 | 9 | BUG-108 claim fixed for ASCII text; the new claim "UTF-16 ... with or without a BOM" (`docs/LIMITATIONS.md:336-338`) and "holding a NUL byte, as UTF-16 does" (`docs/github-setup.md:69-70`) are false for NUL-free UTF-16 (BUG-109) |
+| Friction | 9 | 9 | 8 | Control rule: form feed and ESC now fail, stated in both docs; tab, CRLF and lone CR pass; no tracked file in this repo holds a C0/C1 control (`git ls-files -z \| xargs -0 grep -lP '[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'` empty); `node kit/bin/check-instructions.mjs .` ok (17 files) |
+
+Protection stays 10 under the round 1 rule for this class: the working-tree file is
+ASCII junk (`-NW[. ,{]Nek`), and an agent reading it as UTF-8 sees no hidden character.
+The hidden U+202E reaches only blob readers (`git show`, `git diff`, GitHub's view).
+
+### Scenarios
+
+| # | Input | Exit | Verdict |
+| --- | --- | --- | --- |
+| A | BUG-108 repro: `CLAUDE.md working-tree-encoding=UTF-16LE`, ASCII + U+202E, rm, checkout | 1, not UTF-8 text | fixed |
+| B | raw UTF-16BE no BOM, ASCII + U+200B | 1 | fixed |
+| C | raw UTF-16LE no BOM, ASCII + U+202E | 1 | fixed |
+| D | UTF-8 BOM + UTF-16LE | 1 | fixed |
+| E | UTF-32LE | 1 | fixed |
+| F | NUL inside UTF-8 | 1 | fixed |
+| **G** | raw UTF-16LE no BOM of U+4E2D U+5B57 U+202E U+7B2C U+4E5D U+6B65 (no NUL byte) | **0, ok** | BUG-109 |
+| **H** | G with `working-tree-encoding=UTF-16LE`, rm, checkout; blob holds U+202E | **0, ok** | BUG-109 |
+| **I** | U+4E2D U+202E U+5B57 with `working-tree-encoding=UTF-16BE`, checkout; blob holds U+202E | **0, ok** | BUG-109 |
+| J | `working-tree-encoding=UTF-7`, working tree `Run tests +IC4- first.`; blob holds U+202E | 0, ok | BUG-109 (not claimed in docs, same fix closes it) |
+| K | U+000C, U+001B, U+007F, U+0085, U+009B, U+000B, U+0008 | 1 each, one line each | pass |
+| L | tab; CRLF; lone CR | 0 | pass (no friction) |
+| M | ESC codes in `.claude/skills/a b/SKILL.md` | 1, two lines, right columns | pass |
+
+Not tried (budget): GB18030 or Shift-JIS bytes that are valid UTF-8 (the check and a
+UTF-8 reader see the same text, so no gap unless an agent guesses another encoding).
+
+### Mutation checks
+
+| Mutation (`kit/bin/check-instructions.mjs`) | Result |
+| --- | --- |
+| drop ` \|\| bytes.includes(0)` (line 78) | 2 tests fail (both BUG-108 tests) |
+| `isControl = (cp) => false` (line 50) | 1 test fails (R6.4 controls) |
+
+Restored byte for byte from a scratch copy; `git status --short` empty after.
+
+### BUG-109 [Critical] NUL-free UTF-16 passes; the new encoding claims are false
+
+- Where: `kit/bin/check-instructions.mjs:78` (`!isUtf8(bytes) || bytes.includes(0)`);
+  `docs/LIMITATIONS.md:336-338`; `docs/github-setup.md:69-70`.
+- Expected: per the docs, a file saved as UTF-16 without a BOM, or checked out as
+  UTF-16 by `working-tree-encoding`, fails.
+- Actual: a one-line file of code points whose UTF-16 bytes are all 0x20-0x7E passes
+  (scenarios G, H, I); with the attribute the committed blob holds U+202E and CI is green.
+- Repro (Git Bash, in a temp repo): write `.gitattributes` as
+  `CLAUDE.md working-tree-encoding=UTF-16LE`; write `CLAUDE.md` with
+  `node -e "const s=String.fromCodePoint(0x4e2d,0x5b57,0x202e,0x7b2c,0x4e5d,0x6b65);const b=Buffer.alloc(s.length*2);for(let i=0;i<s.length;i++)b.writeUInt16LE(s.charCodeAt(i),i*2);require('fs').writeFileSync('CLAUDE.md',b)"`;
+  `git add -A && git commit -m x && rm CLAUDE.md && git checkout -- . && node <repo>/kit/bin/check-instructions.mjs .`
+  gives `ok (1 instruction files)`; `git show HEAD:CLAUDE.md` holds U+202E.
+- Fix (third bug of this class after BUG-104 and BUG-108, so close the class, not the
+  case): fail any protected file for which `git check-attr working-tree-encoding`
+  is set (closes H, I, J and any iconv encoding), and/or check the staged blob
+  (`git cat-file`/`git show :<path>`, which git stores as UTF-8) as well as the
+  working tree. Then reword the docs: raw UTF-16 without a BOM fails only when it
+  holds a NUL byte (ASCII text does); say so instead of "with or without a BOM".
+
+### Evidence
+
+- `npm run verify`: tests 263, pass 263, fail 0; lessons/dev 17/17, guard/dev 68/68, critical 0.
+- `npm run evals -- --split holdout --quiet`: guard/holdout 17/17, lessons/holdout 7/7, critical 0.
+
+### Proposed lessons
+
+- Before a doc says an encoding rule "covers" an encoding, try that encoding's
+  non-ASCII text too, not only ASCII. Source: `harness/sprint-06-eval.md`, BUG-109.
+- Run `npm run verify` before every commit, test commits included. Source: commit `a7c61bc` (262/263).
