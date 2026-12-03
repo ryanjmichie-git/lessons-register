@@ -497,6 +497,26 @@ instruction files)`, guard/dev 68/68, lessons/dev 17/17.
   sets `core.ignorecase false`: the scenario changed, not the assertion. The test is
   from sprint 01; no macOS leg had run it before.
 - **D2:** macOS (1m11s) is faster than Windows (4m18s), so it stays in the matrix.
-- **Not yet closed:** AC-06.3 and D6. A required `verify (macos-latest)` check would
-  block every merge while GitHub has no macOS runner, as in run 47124788389's first
-  attempt; D6 should weigh that.
+- **Not yet closed:** D6. A required `verify (macos-latest)` check would block every
+  merge while GitHub has no macOS runner, as in run 47124788389's first attempt and
+  run 47136506495's; D6 should weigh that.
+
+### AC-06.3 (main session), 2026-12-03
+
+The maintainer made branch `throwaway/ac-06-3` from `main` (`a6c9a57`), added one
+line to `lessons/team-lessons.md` by hand, committed and pushed it, and opened draft
+pull request #9. Run 47136506495 failed on every leg at the workflow's own
+`Run node kit/bin/check-lessons.mjs` step, before `npm run verify`:
+
+| Leg | Job | Result |
+| --- | --- | --- |
+| windows-latest | 144371494257 | failure at `check-lessons` |
+| ubuntu-latest | 144371621642 | failure at `check-lessons` |
+| macos-latest | 144371490324 (attempt 2; attempt 1 got no runner and was cancelled) | failure at `check-lessons` |
+
+Each leg printed:
+
+```
+lessons/team-lessons.md: changed on branch "throwaway/ac-06-3". This file changes only on a lesson/* branch: propose lessons through the propose-lesson skill, and a person approves the pull request.
+##[error]Process completed with exit code 1.
+```

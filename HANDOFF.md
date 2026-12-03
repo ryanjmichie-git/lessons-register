@@ -95,7 +95,7 @@ evaluator run went over its budget.
 ## What's next
 
 1. Done: pull request #8 merged (`a6c9a57`); CI green on all three OS at `fc6e234`; macOS (1m11s) is faster than Windows (4m18s), so it stays (D2). Its first attempt waited 15 minutes for a GitHub macOS runner and was cancelled; a re-run passed.
-2. AC-06.3: the maintainer makes a throwaway branch from `main` and commits an edit to `lessons/team-lessons.md` by hand (the guard denies an agent's edit there by design). Claude pushes it (ask), opens a draft pull request, records that `check-lessons` fails on each leg, closes it and deletes the branch (ask).
+2. AC-06.3 done: the maintainer's hand-made register edit on `throwaway/ac-06-3`, draft pull request #9, failed `check-lessons` on all three legs (run 47136506495; `harness/sprint-06-eval.md`, "AC-06.3"). Closing #9 and deleting the branch, local and remote, waits on the maintainer's OK.
 3. D6, with the maintainer's OK: run `docs/github-setup.md`'s `gh api -X PUT` on this repo's `main`, record the output and the `required_status_checks` GET, and drop "The command has not been run against a repository yet" from the doc. Decide first whether `verify (macos-latest)` is required: a GitHub macOS outage would then block every merge.
 4. Sprint 7 (spec 07, docs and release): README rewrite, `docs/GUARDING-INSTRUCTION-FILES.md`, LIMITATIONS in three parts, docs-reviewer PASS; ask the maintainer about R7.4 and R7.6 first.
 5. The maintainer's manual checks: AC-04.3 (not run as of 2026-12-03) and AC-05.5; record dates here.
