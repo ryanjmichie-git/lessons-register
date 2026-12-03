@@ -662,6 +662,17 @@ test("decision 6: an 8.3 short name of CLAUDE.local.md asks", { skip: process.pl
   assert.equal(hookDecision(runGuard(hookInput(dir, join(dir, short)))).decision, "ask");
 });
 
+test(String.raw`BUG-089: on Windows the register through \\?\UNC\ or \\.\UNC\ is denied, as through \\server\share`, { skip: process.platform !== "win32" && "Windows only" }, (t) => {
+  const dir = repo(t);
+  const share = `localhost\\${dir[0]}$${dir.slice(2)}`;
+  if (!existsSync(`\\\\${share}`)) return t.skip("the admin share is not reachable here");
+  for (const prefix of ["\\\\?\\UNC\\", "\\\\?\\unc\\", "\\\\.\\UNC\\", "//?/UNC/"]) {
+    const file = `${prefix}${share}\\lessons\\team-lessons.md`;
+    assert.equal(hookDecision(runGuard(hookInput(dir, file, { tool: "Write" }))).decision, "deny", file);
+  }
+  assert.equal(hookDecision(runGuard(hookInput(dir, `\\\\?\\UNC\\${share}\\src\\a.ts`, { tool: "Write" }))).decision, "allow");
+});
+
 test("the CLI runs when started through a folder link", (t) => {
   const dir = tempDir(t);
   const link = join(dir, "kit bin");
