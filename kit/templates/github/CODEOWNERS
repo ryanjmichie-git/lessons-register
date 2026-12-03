@@ -1,0 +1,32 @@
+# Lessons-register kit. Copy to .github/CODEOWNERS and replace @OWNER with a user or
+# team that has write access to the repository (docs/github-setup.md).
+# Keep these lines at the end of the file: the last line that matches a path wins.
+# A pattern with no slash before its end matches at any depth, as the guard does.
+# GitHub matches case exactly; the guard also catches other spellings locally.
+
+# Instruction and settings files, wherever they are.
+CLAUDE.md                 @OWNER
+CLAUDE.local.md           @OWNER
+AGENTS.md                 @OWNER
+AGENTS.override.md        @OWNER
+SKILL.md                  @OWNER
+.cursorrules              @OWNER
+.mcp.json                 @OWNER
+.claude.json              @OWNER
+
+# Folders agents load from. .claude/ also holds the kit's hook scripts.
+.claude/                  @OWNER
+.cursor/                  @OWNER
+.agents/                  @OWNER
+.codex/                   @OWNER
+
+# CI and this file.
+/.github/workflows/       @OWNER
+/.github/CODEOWNERS       @OWNER
+
+# The lessons register (the default lessonsPath; change it if yours differs) and the
+# kit's config. Add a line for each copy of the register listed under "copies" in
+# .lessons-register.json, such as:
+# /docs/team-lessons.md   @OWNER
+/lessons/team-lessons.md  @OWNER
+/.lessons-register.json   @OWNER
