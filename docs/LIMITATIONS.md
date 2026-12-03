@@ -138,6 +138,13 @@ User-level install (`kit/bin/install-guard.mjs`):
   blocked (with `"onFailure": "block"`, a hook that fails blocks); use `--remove`. If
   `CLAUDE_CONFIG_DIR` changes later, the entry stays in the old folder's settings,
   which Claude Code no longer reads; run `--apply` again.
+- **Another spelling of the config folder adds a second entry.** The kit's entry is
+  found by its path, without case on Windows and macOS. Through a junction, a symbolic
+  link, an 8.3 short name, `\\?\` or `\\localhost\C$`, `--apply` adds a second entry for
+  the same copy, and `--remove` takes out only the entry in its own spelling. It keeps
+  the copy while any entry left runs a path ending in
+  `hooks\lessons-register\guard-instructions.mjs`, and names that entry. Until then the
+  guard runs twice on each edit.
 
 Loading the lessons (`kit/bin/sync-lessons.mjs`, the AGENTS.md block, the skill):
 
