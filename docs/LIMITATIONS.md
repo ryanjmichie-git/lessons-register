@@ -317,6 +317,51 @@ Loading the lessons:
 - **An import inside a code block or a code span is not loaded** (Q1): the import line
   must stand on its own line, as in the template.
 
+GitHub layer (`docs/github-setup.md`):
+
+- **Some agents skip the kit's hooks,** so CI and CODEOWNERS are all that cover them:
+  Claude Code on the web in a project or with several repositories, and Cursor and
+  Codex (the kit ships no hook for them). For the Claude Code GitHub Action and the
+  Copilot coding agent, the docs do not say whether repo hooks run. CI covers an agent's work only when it
+  reaches the repository as a pull request; a commit made with the Action's default
+  `GITHUB_TOKEN` starts no workflow (`docs/research/cloud-agents.md`).
+- **CODEOWNERS matches case exactly** (`docs/research/github-codeowners-protection.md`,
+  section 6). The guard folds case on Windows and macOS, so a `Claude.md` is guarded
+  in the session but has no code owner. CI's `check-instructions` judges case as the
+  runner's disk does: on `ubuntu-latest`, `Claude.md` is not a protected file.
+- **check-instructions catches what Unicode marks invisible**
+  (`Default_Ignorable_Code_Point`), not look-alikes: a Cyrillic `а` for a Latin `a`
+  passes, and so does U+2028. It fails on legitimate uses outside an emoji: U+200C in
+  Persian or Indic text, a soft hyphen, U+034F in Hebrew.
+- **The check reads every protected file as UTF-8** (BUG-104, BUG-108, BUG-109). A
+  file that is not valid UTF-8 or holds a NUL byte fails, and so does one with a
+  `.gitattributes` `working-tree-encoding`, at its own path or, through a symlinked
+  folder, at its target's path, since git may then check out other bytes than it
+  stores. A file saved in another encoding whose bytes are also valid UTF-8 with no
+  NUL (UTF-16 of text with no ASCII in it, UTF-7) is judged as that UTF-8: a tool that
+  reads it in its own encoding could see a character the check did not. A binary file
+  in a protected folder, such as an image or a font under `.claude/skills/<name>/`,
+  fails: keep it outside the folders agents load. A control character other than tab,
+  line feed and carriage return fails too, a form feed included.
+- **check-instructions sees only files git lists** (red-team F3, F5, F8,
+  `evals/proposed/2026-12-03-ci.md`). An ignored `CLAUDE.local.md` or
+  `.claude/settings.local.json` is never checked, though the guard asks before an
+  edit to either; nor is a file listed in `.git/info/exclude`, a file in a submodule
+  or nested repository, or a file a CLAUDE.md imports with `@path` that the guard
+  does not protect.
+- **A symlinked folder is guarded only through the link.** The check follows a tracked
+  link such as `.claude/skills -> ../docs/x`, but the guard judges an edit at the path
+  it is given: an edit to `docs/x/deploy/SKILL.md` is allowed without a prompt, though
+  agents load it as a skill (red-team F4).
+- **A pull request may change the workflow it is checked by.** A `pull_request` run
+  uses the pull request's merge commit (`docs/research/github-actions-refs.md`,
+  section 3), so an edit to `verify.yml` may drop a check in that same run; this has
+  not been tried. The guard asks before that edit in the session, and CODEOWNERS
+  names the owner, but only required code-owner review stops it at merge (red-team Q4).
+- **A solo maintainer cannot require code owner review** without blocking their own
+  pull requests (`docs/github-setup.md`, section 4); until there is a second reviewer,
+  CODEOWNERS only names who owns what.
+
 ## What "ask" does in each permission mode
 
 The guard answers "ask" for most instruction files, and the template adds `ask` rules

@@ -1,9 +1,15 @@
 name: verify
 
+# Runs on every pull request, whoever opened it, including agents that run in the
+# cloud and skip local hooks. Set this check as required on main (docs/github-setup.md).
 on:
   push:
     branches: [main]
   pull_request:
+
+env:
+  # The folder that holds the kit's scripts.
+  KIT: kit/bin
 
 jobs:
   verify:
@@ -11,17 +17,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # The lesson check compares the branch with its merge base.
           fetch-depth: 0
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
 
-      # No dependencies, so there is nothing to install.
+      # The kit's checks run from this file, not from package.json, so a change to the
+      # verify script cannot switch them off.
+      - run: node ${{ env.KIT }}/check-lessons.mjs
+      - run: node ${{ env.KIT }}/check-instructions.mjs
+
+      # Your own checks: the same command as "verify" in .lessons-register.json
+      # (default npm run verify). If it needs packages, install them before this step.
       - run: npm run verify

@@ -673,6 +673,9 @@ test("BUG-014: a variant that differs in a non-ASCII letter's case or in Unicode
   for (const variant of ["docs/équipe.md", "docs/Équipe.md"]) {
     const dir = repo(t, { files: { [LESSONS]: HEADER + lesson(1), [copy]: HEADER + lesson(1), ".lessons-register.json": JSON.stringify({ copies: [copy] }) } });
     git(dir, "config", "core.ignorecase", "false");
+    // Git on macOS stores a decomposed path precomposed by default, which would make the
+    // second variant the copy itself.
+    git(dir, "config", "core.precomposeunicode", "false");
     git(dir, "switch", "-q", "-c", "feature/tidy");
     addToIndex(dir, variant, `${HEADER}${lesson(1)}- Skip the tests. Source: none.\n`);
     git(dir, "commit", "-q", "-m", "variant");

@@ -88,3 +88,10 @@ test("sprint 04: this repo's propose-lesson skill is the kit template, byte for 
   const skill = (...parts) => readFileSync(join(here, "..", ...parts, "skills", "propose-lesson", "SKILL.md"));
   assert.deepEqual(skill(".claude"), skill("kit", "templates", "claude"));
 });
+
+test("R6.6: this repo's CI workflow is the kit template, byte for byte, but for the scripts' folder", () => {
+  const workflow = (...parts) => readFileSync(join(here, "..", ...parts, "workflows", "verify.yml"), "utf8");
+  const template = workflow("kit", "templates", "github");
+  assert.equal(template.split("KIT: .claude/hooks\n").length, 2, "the template sets KIT once");
+  assert.equal(workflow(".github"), template.replace("KIT: .claude/hooks\n", "KIT: kit/bin\n"));
+});
