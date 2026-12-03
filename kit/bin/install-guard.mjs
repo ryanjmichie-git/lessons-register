@@ -111,18 +111,24 @@ function run(argv) {
   if (mode === "remove") {
     const hadCopy = existsSync(copy);
     save();
-    const runner = (after.hooks?.PreToolUse ?? []).flatMap((group) => (Array.isArray(group?.hooks) ? group.hooks : [])).find(runsACopy);
-    const deleted = hadCopy && !runner;
+    const left = (after.hooks?.PreToolUse ?? []).flatMap((group) => (Array.isArray(group?.hooks) ? group.hooks : [])).filter(runsACopy);
+    const deleted = hadCopy && left.length === 0;
     if (deleted) {
       rmSync(copy);
       if (readdirSync(path.dirname(copy)).length === 0) rmdirSync(path.dirname(copy));
     }
+    // A copy deleted by hand can leave such an entry naming a missing script.
+    const blocking = left.find((handler) => handler.onFailure === "block" && path.isAbsolute(handler.args[0]) && !existsSync(handler.args[0]));
     lines.push(
       deleted ? "Removed the guard." : changed ? "Removed the entry." : "Nothing to remove.",
       `Config folder: ${config} (${from})`,
-      `Guard: ${copy} (${!hadCopy ? "not there" : deleted ? "removed" : `kept: ${runner.args[0]} still runs it`})`,
+      `Guard: ${copy} (${deleted ? "removed" : hadCopy ? `kept: ${left[0].args[0]} may run it` : "not there"})`,
       `Settings: ${file} (${changed ? "entry removed" : "no entry"})`,
     );
+    if (blocking) {
+      lines.push(`Blocked: every edit is blocked while an entry runs ${blocking.args[0]}, which is not there. Run --apply to put the copy back, or take that entry out of ${file}.`);
+      process.exitCode = 1;
+    }
   } else {
     const guard = readFileSync(GUARD);
     const copyState = !existsSync(copy) ? "new" : readFileSync(copy).equals(guard) ? "unchanged" : "updated";
