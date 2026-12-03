@@ -71,6 +71,13 @@ function copy(repo, { from, to }) {
 
 const env = (extra = {}) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(GIT_|GITHUB_|CLAUDE_)/i.test(key))), ...extra });
 
+// Every README command runs with a temp home, so none can reach the real profile.
+function tempHome(dir) {
+  const [home, config] = ["home", "config"].map((name) => join(dir, name));
+  for (const folder of [home, config]) mkdirSync(folder);
+  return { config, environment: env({ HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config }) };
+}
+
 function run(cmd, cwd, environment) {
   const r = spawnSync(cmd, { cwd, env: environment, shell: true, encoding: "utf8" });
   assert.equal(r.status, 0, `README command failed: ${cmd}\n${r.stdout}${r.stderr}`);
@@ -90,8 +97,10 @@ function git(cwd, ...args) {
 }
 
 test("AC-07.2: the README's repository setup, run as written, passes verify and guards CLAUDE.md", (t) => {
-  const repo = join(tempDir(t), "my repo");
+  const dir = tempDir(t);
+  const repo = join(dir, "my repo");
   mkdirSync(repo);
+  const { environment } = tempHome(dir);
   git(repo, "init", "-q", "-b", "main");
   writeFileSync(join(repo, "package.json"), `${JSON.stringify({ name: "app", private: true }, null, 2)}\n`);
   writeFileSync(join(repo, "AGENTS.md"), "# Agents\n\nRead the code before you change it.\n");
@@ -100,14 +109,20 @@ test("AC-07.2: the README's repository setup, run as written, passes verify and 
 
   const done = steps(section("Set up a repository"));
   assert.ok(done.some((step) => step.copy) && done.some((step) => step.cmd), "the repository setup has a copy table and commands");
+  const outputs = new Map();
   for (const step of done) {
     if (step.copy) copy(repo, step.copy);
     else if (step.json) {
       const pkg = JSON.parse(readFileSync(join(repo, "package.json"), "utf8"));
       pkg.scripts = { ...pkg.scripts, ...step.json.scripts };
       writeFileSync(join(repo, "package.json"), `${JSON.stringify(pkg, null, 2)}\n`);
-    } else if (runnable(step.cmd)) run(step.cmd, repo, env());
+    } else if (runnable(step.cmd)) outputs.set(step.cmd, run(step.cmd, repo, environment));
   }
+
+  // What the setup is for: verify runs both kit checks, Claude Code loads the register, the skill is there.
+  assert.match(outputs.get("npm run verify") ?? "", /check-lessons: ok[\s\S]*check-instructions: ok/);
+  assert.ok(readFileSync(join(repo, "CLAUDE.md"), "utf8").includes("@lessons/team-lessons.md"), "CLAUDE.md imports the register");
+  assert.ok(existsSync(join(repo, ".claude/skills/propose-lesson/SKILL.md")), "the propose-lesson skill is in place");
 
   // Claude Code runs the hook the settings name, with the project folder in place of the variable.
   const settings = JSON.parse(readFileSync(join(repo, ".claude/settings.json"), "utf8"));
@@ -123,16 +138,16 @@ test("AC-07.2: the README's repository setup, run as written, passes verify and 
     tool_input: { file_path: join(repo, "CLAUDE.md"), old_string: "a", new_string: "b" },
     tool_use_id: "toolu_test",
   };
-  const r = spawnSync(handler.command, [script], { input: JSON.stringify(input), encoding: "utf8", env: env() });
+  const r = spawnSync(handler.command, [script], { input: JSON.stringify(input), encoding: "utf8", env: environment });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, "ask");
 });
 
 test("AC-07.2: the README's user-profile setup, run as written with a temp home, installs the guard there", (t) => {
   const dir = tempDir(t);
-  const [work, home, config] = ["work", "home", "config"].map((name) => join(dir, name));
-  for (const folder of [work, home, config]) mkdirSync(folder);
-  const environment = env({ HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: config });
+  const work = join(dir, "work");
+  mkdirSync(work);
+  const { config, environment } = tempHome(dir);
 
   const done = [...steps(section("Get the kit")), ...steps(section("Set up your user profile"))];
   assert.ok(done.some((step) => step.cmd?.includes("--apply")), "the user-profile setup runs the installer with --apply");

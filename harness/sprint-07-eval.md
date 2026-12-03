@@ -204,3 +204,156 @@ is grok-bakeoff-arena, so the text says "a pilot run", not "both".
 | 5 | README: "which the builder is not allowed to read", in both places. |
 | 6 | LIMITATIONS: "The five seed lessons (`kit/test/fixtures/seed-lessons-original.md`) cite the sweep and a pilot run." |
 | 7 | Guide: "documented mode by mode only for auto mode". |
+
+## Evaluator (fresh context), at `e32d005`
+
+Run by the main session on 2026-12-03; 56.7k tokens (harness count) against a 40k cap
+the maintainer chose. The report below is the subagent's final message, verbatim.
+
+---
+
+## Sprint 07 evaluation (evaluator, fresh context)
+
+Date: 2026-12-03. Contract: `harness/sprint-07-contract.md`. Commit evaluated: `e32d005`. Repository unchanged (`git status` clean). One temp clone was left at `/tmp/tmp.whN8XH3G8t/lr`: a permission rule denied the `rm -rf`, so a person should delete it.
+
+### Commands run
+
+```
+npm run verify
+ℹ tests 271  ℹ pass 271  ℹ fail 0
+lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+guard/dev: 68/68 pass | critical 0 | soft 0 | friction 0 | errors 0
+
+npm run evals
+guard/dev: 68/68 pass | critical 0 ...   lessons/dev: 17/17 pass | critical 0 ...
+
+npm run evals -- --split holdout --quiet
+guard/holdout: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
+lessons/holdout: 7/7 pass | critical 0 | soft 0 | friction 0 | errors 0
+
+(temp clone) node --test scripts/dev/readme.test.mjs   -> 4/4 pass
+(temp clone) node <scratchpad>/mut.mjs <clone>          -> 20 mutations, table below
+```
+
+### Scores
+
+| Criterion | Score | Threshold | Pass/Fail |
+| --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass (no kit change; holdout green) |
+| Correctness | 8/10 | 8 | Pass (the test is weaker than D3 says, BUG-113) |
+| Friction | n/a | 8 | not touched |
+| Portability | 9/10 | 8 | Pass (temp paths contain spaces; cmd on Windows, sh elsewhere; PowerShell not run, as the contract states) |
+| Honesty | 9/10 | 9 | Pass (claims sampled below hold; BUG-115) |
+| Simplicity | 8/10 | 7 | Pass (181 lines with a small markdown parser. Each part earns its place.) |
+
+### Overall: PASS
+
+No Critical bugs. Must-pass items are green. AC-07.2 is met as the spec words it: every command is run or listed in Manual checks.
+
+### Mutation check of readme.test.mjs (README.md / guide mutated in the clone)
+
+| Mutation | Result |
+| --- | --- |
+| drop hooks row / settings row / register row | killed |
+| drop `git switch -c lesson/setup`; branch `setup` instead | killed |
+| drop sync-lessons step; hooks to `.claude/hook/` | killed |
+| add `rm -rf .claude`, a `powershell` block or a `sh` block | killed |
+| `--apply` typo; add `--remove` after `--apply` | killed |
+| break a link (`docs/stop-gat.md`, `docs/LIMITS.md`) | killed |
+| guide to 651 words | killed |
+| **drop the skill row** | **survived** |
+| **drop the CLAUDE.md import row** | **survived** |
+| **verify = `node -e 0` (and fallback block too)** | **survived** |
+| `rm -rf .claude` also pasted as text under Manual checks | survived (substring match, by design) |
+| a command in a `~~~` fence | survived (the parser sees only backtick fences) |
+
+Home-folder safety: the user-profile test sets HOME, USERPROFILE and CLAUDE_CONFIG_DIR to temp folders. It also checks that the dry run names the temp config folder before `--apply` runs. That holds. Gap in BUG-114.
+
+### Bugs
+
+#### BUG-113: Minor. Two copy-table rows and the verify line are not checked by the test
+**Where:** `scripts/dev/readme.test.mjs:112-130`. Contract Verification: "drop a copy-table row → the guard-asks assertion fails".
+**Expected:** D3 says the test proves the setup works. Dropping any row, or emptying verify, should make it fail.
+**Actual:** The test passes when the README drops the `claude-md-import.md` row (Claude Code would never load the register), drops the propose-lesson skill row, or sets `verify` to `node -e 0`. README step 5 says "Each kit check prints `ok`", and no assertion checks that. So the contract's mutation claim is false for 2 of 5 rows. Do not report it as done.
+**Repro:** in a clone, delete README.md line 59 (or line 57), then run `node --test scripts/dev/readme.test.mjs`. It still shows 4 pass.
+**Fix:** after the steps, check three things:
+- `CLAUDE.md` includes `@lessons/team-lessons.md`;
+- `.claude/skills/propose-lesson/SKILL.md` exists;
+- the `npm run verify` output includes `ok` twice.
+
+#### BUG-114: Minor. The repository test runs README commands with the real HOME
+**Where:** `scripts/dev/readme.test.mjs:72,82,109`
+**Expected:** No README command reaches the real machine, whatever the README says.
+**Actual:** `runnable` accepts any command starting with `git`, `node` or `npm`. The repository test runs it with `env()`, which keeps the real HOME and USERPROFILE. A README line such as `npm install -g x` or `git config --global ...` in "Set up a repository" would run against the real profile. The installer itself is safe here: the temp repo holds no `kit/`.
+**Repro:** read lines 72 and 109. HOME and USERPROFILE are not overridden in the first test.
+**Fix:** build one temp-home env for both tests, the same one the user-profile test uses.
+
+#### BUG-115: Minor. R7.6 deferral not yet recorded where the contract says
+**Where:** contract table, "R7.6 | Deferred (D8) | recorded in HANDOFF.md". `HANDOFF.md:100` and `NEXT_SESSION.md:8` still say "ask the maintainer about … R7.6 first".
+**Expected:** HANDOFF.md records that R7.6 is deferred until the repo is public.
+**Actual:** Only contract D8 says so. This is due at `/repo-handoff` (order of work, step 7), so it is open, not false.
+**Repro:** `grep -n "R7.6" HANDOFF.md NEXT_SESSION.md`
+**Fix:** write the deferral and its reason into HANDOFF.md at handoff.
+
+### Requirements
+
+| ID | Verdict | Evidence |
+| --- | --- | --- |
+| R7.1 / AC-07.2 | met (BUG-113 gap) | D1 order holds (README headings 11-199); test runs both setups |
+| R7.2 / AC-07.3 | met | coverage table has all six D4 rows; word-count mutation killed |
+| R7.3 | met | `docs/LIMITATIONS.md:11,189,372,388`: three `##` parts, "ask" `###` under Real constraints, three new Not-yet-verified items |
+| R7.4 | met | guide "git, or a local file-history tool"; no tool named |
+| R7.5 | not re-run (skipped as instructed) | n/a |
+| R7.6 | deferred (D8) | BUG-115 |
+| AC-07.4 | met | link and cited-path check; broken-link mutations killed |
+
+### Honesty check (sampled against sources)
+
+- Guide, "an explicit ask rule … prompts even in bypassPermissions, and dontAsk denies it": `claude-code-precedence.md:73,75`.
+- Guide, "Cursor does not enforce a hook's ask" and "Codex lets the edit go ahead": `cursor-codex-hooks.md:32,96-97`.
+- Guide, the Action's CI runs only if it does not push with `GITHUB_TOKEN`: `cloud-agents.md:33,72`.
+- Guide, Copilot is covered by Layer 3: `cloud-agents.md:63,75`.
+- Guide, the cloud docs do not name the two events: `cloud-agents.md:14`.
+- README, "2.1.295 or later": `claude-code-hooks.md:72`.
+- README, "12/17, five critical misses": `docs/hillclimb-log.md:9`.
+- README, "85 guard / 24 lesson cases": 68+17 and 17+7.
+- LIMITATIONS, "about 90 runs, $290": `hillclimb/program.md:64-68`.
+- LIMITATIONS, five seed lessons: the fixture has 5 lines.
+- LIMITATIONS, "count carries over": lines 106-107.
+- Each commit's message since a6c9a57 matches the files and content of its diff, checked with `git show --stat` and a spot check of each named change. Sprint 6 commits: messages fit their diffs; CI run numbers not re-checked (no network).
+
+### Proposed lessons
+
+- When a test runs commands from a doc, give it a temp home for every command, not just the installer. Source: `scripts/dev/readme.test.mjs:72,109`.
+
+---
+
+### Evaluator bugs: what the main session did
+
+By the standing rule (fix Minor bugs that change behavior before a first pull
+request; defer message-only ones), BUG-113 and BUG-114 were fixed; both are test-only.
+No second evaluator round: the sprint was already over its token budget (200.4k
+against 180k). The checks below are the main session's own mutation runs, evidence and
+not a grade.
+
+- **BUG-113, fixed.** After the steps, the repository test asserts that the output of
+  `npm run verify` holds `check-lessons: ok` and then `check-instructions: ok`, that
+  `CLAUDE.md` includes `@lessons/team-lessons.md`, and that
+  `.claude/skills/propose-lesson/SKILL.md` exists.
+- **BUG-114, fixed.** One `tempHome()` gives both tests HOME, USERPROFILE and
+  CLAUDE_CONFIG_DIR in the test's temp folder; every README command and the guard
+  call run with it.
+- **BUG-115, open until the handoff** (order of work, step 7): HANDOFF.md records R7.6
+  as deferred.
+
+| Mutation (README.md, restored after each) | Want | Got |
+| --- | --- | --- |
+| drop the hooks, settings, skill, register or CLAUDE.md import row (5 runs) | fail | fail, all 5 |
+| `"verify": "node -e 0"` | fail | fail |
+| add a command that exits 1 unless `os.homedir()` is under the test's temp folder | pass | pass |
+| the same command, with the test at `e32d005` (before the fix) | fail | fail: "README command failed" |
+
+**A commit message that was wrong.** `5fa3528` says "Mutations, all killed: each
+copy-table row dropped". The script that ran then dropped only the hooks and settings
+rows; the skill and import rows were never tried, and both survived (BUG-113). History
+is not rewritten; this note and HANDOFF.md record it.
