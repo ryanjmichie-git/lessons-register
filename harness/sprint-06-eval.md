@@ -443,3 +443,36 @@ Script: session scratchpad `r4.mjs` (temp repos under the system temp folder).
 - `npm run verify`: exit 0, `tests 265 pass 265 fail 0`.
 - `npm run evals -- --split holdout --quiet`: guard/holdout 17/17, lessons/holdout 7/7, critical 0.
 - `git status --short` empty after the mutation check.
+
+## Round 5 (scoped): `git diff 97bd7f3..HEAD` (aaadf93, 5f75ade)
+
+**Overall: PASS.** No new bug. BUG-110, BUG-111, BUG-112 fixed.
+
+| Criterion | Score | Threshold | Pass/Fail | Why |
+| --- | --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass | Round 4's BUG-110 repro now exits 1; chain of two folder links, symlinked file, case-differing link target, a target with a space, and a repo reached through a linked folder all fail when the target has the attribute (table below) |
+| Correctness | 9/10 | 8 | Pass | Both new tests run (267/267, 0 skipped) and each is killed by its mutation: dropping the `r.status !== 0` branch fails BUG-112 only; asking only `[file, file]` fails BUG-110 only. Symlinked-file and chain cases work but have no test of their own |
+| Friction | 9/10 | 8 | Pass | Link to a folder outside the repo, chain with an attribute only on the intermediate link path, symlinked file and link with no attribute, attribute only on an unprotected file: all exit 0. `working-tree-encoding=UTF-8` still fails, now described honestly |
+| Portability | 8/10 | 8 | Pass | Windows only; CI not run (no push approved) |
+| Honesty | 9/10 | 9 | Pass | `docs/LIMITATIONS.md:336-340`: each clause true as run (own path, target's path through a symlinked folder, "may" check out other bytes). `docs/github-setup.md:68-70` is now true through a link too. Code also covers symlinked files, which the docs do not claim (under-claim, not false) |
+| Simplicity | 9/10 | 7 | Pass | One `git check-attr` call; real path added with `realpathSync` + `relative`, 35 lines in the function |
+
+Scenarios (temp folders, Windows 11, core.ignorecase true), `node kit/bin/check-instructions.mjs <repo>`:
+
+| # | Setup | Exit | Verdict |
+| --- | --- | --- | --- |
+| A | Round 4 repro: `shared/**` attr, `.claude/skills -> ../shared` | 1 | pass |
+| B | `.claude/skills` -> folder outside the repo, no attr | 0 | pass (no crash) |
+| B2 | same, `*.md` attr in the repo | 1 | pass (link path itself matches) |
+| C | `.claude/skills -> ../a`, `a -> b`, attr `b/**` | 1 | pass |
+| C2 | same, attr only `a/**` | 0 | pass (git checks out nothing under a link) |
+| D | `CLAUDE.md -> docs/real.md` (file link), attr on `docs/real.md` | 1 | pass |
+| E | link `../SHARED` to folder `shared`, attr `shared/**` | 1 | pass; message names `SHARED/x/SKILL.md` (cosmetic) |
+| E2 | link `../shared`, attr `SHARED/**` | 1 | pass (fails safe; Linux git would not match) |
+| F | target folder `my shared`, quoted pattern | 1 | pass |
+| G | attr only on unprotected `notes.txt`, harmless link | 0 | pass |
+| H | repo opened through a linked alias folder | 1 | pass |
+
+Gate: `npm run verify` exit 0, 267 tests pass, 0 skipped; guard/dev 68/68, lessons/dev 17/17.
+Holdout (`--suite all --split holdout --quiet`): guard 17/17, lessons 7/7, critical 0.
+`kit/bin/check-instructions.mjs` was mutated twice and restored from a byte copy; `git status` clean before this section was added.
