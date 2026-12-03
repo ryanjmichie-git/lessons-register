@@ -375,3 +375,71 @@ Restored byte for byte from a scratch copy; `git status --short` empty after.
 - Before a doc says an encoding rule "covers" an encoding, try that encoding's
   non-ASCII text too, not only ASCII. Source: `harness/sprint-06-eval.md`, BUG-109.
 - Run `npm run verify` before every commit, test commits included. Source: commit `a7c61bc` (262/263).
+
+## Round 4 (scoped): `git diff 342ec75..HEAD` (d6f9896, 4eae444)
+
+### Verdict: FAIL (one Critical: the attribute rule is dodged through a symlinked folder, so the new doc claim is false as run, BUG-110)
+
+Round 3's BUG-109 repro (scenario H) now fails with exit 1. The attribute rule holds
+for a macro attribute, `.git/info/attributes`, a lower-case pattern and a subfolder
+`.gitattributes`, and an attribute on an unprotected file does not fail the repo. It
+asks git about the path through the link, not the path git checks out, so a
+symlinked skills folder gets past it.
+
+### Scores as they now stand
+
+| Criterion | Score | Threshold | Pass/Fail | Why |
+| --- | --- | --- | --- | --- |
+| Protection | 10/10 | 10 | Pass | Round 1 rule for this class (escalate only if an agent is shown to decode the other encoding); BUG-110 has the same shape as round 3's H |
+| Correctness | 8/10 | 8 | Pass | Mutation killed; the path where `git check-attr` fails has no test (BUG-112) |
+| Friction | 9/10 | 8 | Pass | Attribute on `src/*.txt` passes; `working-tree-encoding=UTF-8` fails though git converts nothing (BUG-111) |
+| Portability | 8/10 | 8 | Pass | CI not run (no push approved) |
+| Honesty | 7/10 | 9 | **Fail** | `docs/LIMITATIONS.md:337-339` and `docs/github-setup.md:68-70` say a protected file with a `working-tree-encoding` fails; through a symlinked folder it exits 0 (BUG-110). "git then checks out other bytes than it stores" is false for UTF-8 (BUG-111) |
+| Simplicity | 9/10 | 7 | Pass | One `git check-attr` call, 24 lines |
+
+### Scenarios (CLAUDE.md is U+4E2D U+5B57 U+202E U+7B2C U+4E5D U+6B65 in UTF-8; attribute added after the commit, then rm and checkout)
+
+| # | Attribute | Checked-out size | Exit | Verdict |
+| --- | --- | --- | --- | --- |
+| A | `[attr]enc working-tree-encoding=UTF-16LE` + `CLAUDE.md enc` | 12 B | 1 | pass |
+| B | `.git/info/attributes`: `CLAUDE.md working-tree-encoding=UTF-16LE` | 12 B | 1 | pass |
+| C | `claude.md working-tree-encoding=UTF-16LE` (core.ignorecase true) | 12 B | 1 | pass (check-attr and checkout match the same way) |
+| D | `docs/.gitattributes`: `*.md working-tree-encoding=UTF-16LE`, file `docs/CLAUDE.md` | 12 B | 1 | pass |
+| **E** | `.claude/skills` -> `../shared` (symlink, committed); `shared/** working-tree-encoding=UTF-16LE`; file `shared/x/SKILL.md` | 12 B | **0, ok (1 instruction file)** | **BUG-110** |
+| F | `src/*.txt working-tree-encoding=UTF-16LE`, clean CLAUDE.md | - | 0 | pass |
+| G | `CLAUDE.md working-tree-encoding=UTF-8` | 5 B (no conversion) | 1 | BUG-111 |
+
+Script: session scratchpad `r4.mjs` (temp repos under the system temp folder).
+
+### Mutation check
+
+| Mutation (`kit/bin/check-instructions.mjs:101`) | Result |
+| --- | --- |
+| `if (value !== "unspecified" && value !== "unset")` -> `if (false)` | 2 tests fail (both BUG-109 tests); file restored, `cmp` equal, `git status` clean |
+
+### BUG-110 [Critical] The attribute rule asks git about the path through a symlinked folder, not the path git checks out
+
+- Where: `kit/bin/check-instructions.mjs:127-135` (`throughLinks` yields `.claude/skills/x/SKILL.md`), `:89` (check-attr gets that path).
+- Expected: per `docs/LIMITATIONS.md:337-339` and `docs/github-setup.md:68-70`, a protected file with a `working-tree-encoding` attribute fails.
+- Actual: git applies `shared/** working-tree-encoding=UTF-16LE` to `shared/x/SKILL.md` on checkout; check-attr is asked about `.claude/skills/x/SKILL.md`, gets `unspecified`; the 12 checked-out bytes are NUL-free valid UTF-8; exit 0, while the blob holds U+202E.
+- Repro: temp repo, `core.symlinks=true`; commit `shared/x/SKILL.md` (UTF-8 of the six code points above) and symlink `.claude/skills` -> `../shared`; add `.gitattributes` `shared/** working-tree-encoding=UTF-16LE`; `rm shared/x/SKILL.md && git checkout -- shared/x/SKILL.md`; `node kit/bin/check-instructions.mjs <repo>` -> `check-instructions: ok (1 instruction files)`.
+- Fix: ask check-attr about the path git stores (for a file under a link, `relative(root, realpathSync(full))` with `/`), or fail-safe: fail when any tracked file under a protected path or a link target has the attribute. Add the scenario as a test.
+
+### BUG-111 [Minor] `working-tree-encoding=UTF-8` fails with a false reason
+
+- Where: `kit/bin/check-instructions.mjs:102`, `docs/LIMITATIONS.md:338-339`.
+- Expected: either it passes (git converts nothing for UTF-8, scenario G: 5 B on disk) or the message does not claim "git checks out other bytes than it stores".
+- Actual: exit 1, "so git checks out other bytes than it stores".
+- Repro: `.gitattributes` `CLAUDE.md working-tree-encoding=UTF-8`, run the check.
+- Fix: reword message and doc ("can check out other bytes"); failing it is fine and fail-safe.
+
+### BUG-112 [Minor] The `git check-attr` failure path has no test
+
+- Where: `kit/bin/check-instructions.mjs:96`. `grep -c "could not read the files' attributes" kit/test/*.mjs` is 0 in every file.
+- Fix: a test that makes check-attr exit non-zero (for example a `git` shim first on PATH) and asserts exit 1 with the message.
+
+### Evidence
+
+- `npm run verify`: exit 0, `tests 265 pass 265 fail 0`.
+- `npm run evals -- --split holdout --quiet`: guard/holdout 17/17, lessons/holdout 7/7, critical 0.
+- `git status --short` empty after the mutation check.
