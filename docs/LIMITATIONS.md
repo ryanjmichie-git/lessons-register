@@ -331,10 +331,13 @@ GitHub layer (`docs/github-setup.md`):
   runner's disk does: on `ubuntu-latest`, `Claude.md` is not a protected file.
 - **check-instructions catches what Unicode marks invisible**
   (`Default_Ignorable_Code_Point`), not look-alikes: a Cyrillic `а` for a Latin `a`
-  passes, and so does U+2028. It reads every file as UTF-8, so a file saved as UTF-16
-  is not checked. It fails on legitimate uses outside an emoji: U+200C in Persian or
-  Indic text, a soft hyphen, U+034F in Hebrew; and on a binary file in a protected
-  folder whose bytes happen to decode as one (red-team F6).
+  passes, and so does U+2028. It fails on legitimate uses outside an emoji: U+200C in
+  Persian or Indic text, a soft hyphen, U+034F in Hebrew.
+- **Every protected file must be UTF-8 text** (BUG-104): a file saved as UTF-16 or
+  Latin-1, or one a `.gitattributes` `working-tree-encoding` checks out as UTF-16,
+  fails, because the check cannot read it as an agent might. So does a binary file in
+  a protected folder, such as an image or a font under `.claude/skills/<name>/`: keep
+  it outside the folders agents load.
 - **check-instructions sees only files git lists** (red-team F3, F5, F8,
   `evals/proposed/2026-12-03-ci.md`). An ignored `CLAUDE.local.md` or
   `.claude/settings.local.json` is never checked, though the guard asks before an

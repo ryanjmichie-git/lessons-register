@@ -10,6 +10,7 @@
 // Checks every file git lists in the folder's repository, tracked or untracked and
 // not ignored. Exit 0 when clean, 1 on any problem, one problem per line.
 
+import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -65,6 +66,16 @@ function hidden(text, file) {
   return found;
 }
 
+// Any other encoding (UTF-16, Latin-1, one a .gitattributes working-tree-encoding gives
+// on checkout) would hide the characters from this check but maybe not from an agent.
+function read(path, file) {
+  const bytes = readFileSync(path);
+  if (!isUtf8(bytes)) {
+    return [`${file}: not UTF-8 text, so this check cannot read it as an agent might. Save it as UTF-8, or keep binary files out of the folders agents load.`];
+  }
+  return hidden(bytes.toString("utf8"), file);
+}
+
 function run(folder) {
   if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) return { problems: [`check-instructions: ${folder} does not exist or is not a folder.`] };
   const top = git(folder, ["rev-parse", "--show-toplevel"]);
@@ -92,7 +103,7 @@ function run(folder) {
   const files = [...new Set(listed.stdout.split("\0").filter(Boolean))]
     .flatMap(throughLinks)
     .filter((file) => protectedFile(file) && statSync(join(root, file), { throwIfNoEntry: false })?.isFile());
-  return { files, problems: files.flatMap((file) => hidden(readFileSync(join(root, file), "utf8"), file)) };
+  return { files, problems: files.flatMap((file) => read(join(root, file), file)) };
 }
 
 function main() {
