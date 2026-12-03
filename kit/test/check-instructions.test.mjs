@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -214,6 +214,30 @@ test("R6.4 (F4): a symlink to a folder is followed, and each file is judged at i
   const r = check(dir);
   assert.equal(r.code, 1, r.out);
   assert.deepEqual(reported(r).map((line) => line.split(": ")[0]), [".claude/skills/deploy/SKILL.md:1:1"]);
+});
+
+test("BUG-104: a protected file that is not UTF-8 fails, whatever made it so; other files are not read", (t) => {
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`# Rules${RLO}\n`, "utf16le")]);
+  const latin1 = Buffer.from([0x23, 0x20, 0xe9, 0x0a]);
+  const dir = repo(t, { "CLAUDE.md": utf16, "AGENTS.md": latin1, "src/a.bin": Buffer.from([0xff, 0x00]) });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  const notText = r.lines.filter((line) => line.includes(": not UTF-8 text")).map((line) => line.split(":")[0]).sort();
+  assert.deepEqual(notText, ["AGENTS.md", "CLAUDE.md"], r.out);
+});
+
+test("BUG-104: a .gitattributes working-tree-encoding that checks CLAUDE.md out as UTF-16 fails", (t) => {
+  const dir = repo(t, { "CLAUDE.md": `# Rules${RLO}\n` });
+  git(dir, "add", "-A");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x");
+  write(dir, ".gitattributes", "CLAUDE.md working-tree-encoding=UTF-16LE-BOM\n");
+  rmSync(join(dir, "CLAUDE.md"));
+  git(dir, "checkout", "--", "CLAUDE.md");
+  const bytes = readFileSync(join(dir, "CLAUDE.md"));
+  if (bytes[0] !== 0xff || bytes[1] !== 0xfe) return t.skip("git here does not re-encode on checkout");
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^CLAUDE\.md: not UTF-8 text/m);
 });
 
 test("R6.4 friction: the kit's own scripts pass the check as an adopter's .claude/hooks copies", (t) => {
