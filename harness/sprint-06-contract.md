@@ -47,6 +47,23 @@ doc says both that an author cannot approve their own pull request and that admi
 bypass branch protection by default; R6.5's table adds claude-code-action and the
 Copilot coding agent.
 
+### Amended 2026-12-03, after the red-team (`evals/proposed/2026-12-03-ci.md`)
+
+Approved by the maintainer:
+
+- **D1 (F1, Major).** A pull request could drop `check-instructions` from
+  `package.json`'s `verify` and plant a character in the same change. The workflow
+  now runs `check-lessons` and `check-instructions` as their own steps, from the
+  protected workflow, then `npm run verify`. The scripts' folder is one `KIT:` line
+  (`.claude/hooks` in the template, `kit/bin` here); R6.6 compares the rest byte for byte.
+- **D3 (F2, Major).** The fixed list missed 14 invisible characters. The check flags
+  every code point with Unicode's `Default_Ignorable_Code_Point` property (it holds
+  all 21 listed before), except inside a whole emoji sequence (`RGI_Emoji`), and a BOM
+  as the first character. Names are printed for the 17 common ones.
+- **F4 (Major) and F7 (Nit).** A tracked symlink to a folder is followed, and each
+  file under it is judged at its path through the link. A lone CR ends a line.
+- F3, F5, F6 (binary files), F8 and the fork question go to LIMITATIONS.
+
 ## Requirements and acceptance criteria covered
 
 | ID | What "done" means for it | Test or eval that proves it |
