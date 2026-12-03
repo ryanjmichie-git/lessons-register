@@ -1,7 +1,12 @@
 # Limitations
 
-What the kit does not do, and what is not proven yet. Each part of the kit adds its
-limits here as it is built; the full page (spec 07) comes with the docs sprint.
+What the kit does not do, and what is not proven yet, in three parts:
+
+- **By design:** limits the kit chose, and what each choice gives up.
+- **Real constraints:** limits set by the tools and platforms the kit runs on.
+- **Not yet verified:** claims that no test or live run has confirmed.
+
+For the short version, read [GUARDING-INSTRUCTION-FILES.md](GUARDING-INSTRUCTION-FILES.md).
 
 ## By design
 
@@ -362,7 +367,7 @@ GitHub layer (`docs/github-setup.md`):
   pull requests (`docs/github-setup.md`, section 4); until there is a second reviewer,
   CODEOWNERS only names who owns what.
 
-## What "ask" does in each permission mode
+### What "ask" does in each permission mode
 
 The guard answers "ask" for most instruction files, and the template adds `ask` rules
 for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
@@ -380,10 +385,30 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
 
 ## Not yet verified
 
+Whether lessons help:
+
+- **Each setup ran once.** The Grok bake-offs ran each setup one time:
+  grok-bakeoff-arena has one `run/<setup>-1` branch for each of its four setups, and
+  grok-bakeoff-sweep one for each of its three (branch lists read 2026-12-03:
+  https://github.com/ryanjmichie-git/grok-bakeoff-arena/branches,
+  https://github.com/ryanjmichie-git/grok-bakeoff-sweep/branches). One run shows what
+  can go wrong, not how often. This will be revised after testing on more
+  repositories.
+- **The register has no run data yet.** No run has compared an agent that loads the
+  register with one that does not.
+- **The paired replay has not been run.** The proposed test rebuilds about 10 tasks
+  from the seed lessons, plus 5 controls, and runs each with and without the register:
+  about 90 runs, estimated at $290 (`hillclimb/program.md`, "Hill C"). It is a later
+  project (`specs/00-product.md`, "Non-goals").
+
+The kit:
+
 - **Base refs in CI.** The GitHub docs do not say whether `origin/<base>` exists
   after `actions/checkout` with `fetch-depth: 0` on a pull request, or whether HEAD
   is detached on a push (`docs/research/github-actions-refs.md`, sections 4 and 5).
-  The first pull request run of the lesson check will show it.
+  This repository's runs show it works: on pull request #9 (run 47136506495) the
+  check found the base and named the branch, and push runs on `main` pass (run
+  47128233440). That rests on these runs, not on a documented promise.
 - **macOS.** A CI leg runs on `macos-latest` since sprint 6 (run 47124788389: 258
   tests pass, the 9 Windows-only tests skip), including the three that need a disk
   that ignores case. The guard's Unicode-form rule is tested only through `decide`,
