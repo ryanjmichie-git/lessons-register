@@ -1,32 +1,41 @@
 # Handoff
 
-Date: 2026-12-03. Sprint 05b, BUG-089: fix built, then reverted; BUG-089 stays a known
-limitation. Branch `feature/05b-unc-git-lookup`, made from `main` (`e2c4e87`), pushed;
-pull request #7 open, CI green on both legs at `5f29e8f` (run 47040335690). This
-handoff's commit (with the `onFailure` change) is not pushed yet. Claude Code:
-`claude --version` reports 2.1.334 (the VS Code extension's own version not checked);
-Windows 11, Node 24.
+Date: 2026-12-03. Sprint 06 (spec 06, GitHub enforcement) built: red-team, then
+evaluator rounds 1 PASS, 2 FAIL, 3 FAIL, 4 FAIL, 5 PASS (2 to 5 scoped). Pull request
+#7 merged earlier today (`10b63ab`, main CI green on both legs, run 47043345905).
+Branch `feature/06-github-enforcement`, made from `10b63ab`: 27 commits plus this
+handoff, not pushed. Claude Code 2.1.334 (`claude --version`), Windows 11, Node 24.
 
 ## Built
 
-- `9ba0b67` docs: handoff after pull request #6 merged.
-- `e2899f1` docs: sprint 05b contract approved (`harness/sprint-05b-contract.md`).
-- `fef6076` test, `b898213` fix (rewrite `\\?\UNC\` and `\\.\UNC\` to `\\` before the CLI's lookups), `be2c518` docs.
-- `fd0b382` fix: revert of those three; `kit/` is byte-equal to `main` again.
-- `7b8746f` eval: red-teamer proposes P-guard-01..08 (`evals/proposed/2026-12-03-guard-cli-prefixes.*`).
-- `5f29e8f` docs: the contract's "Outcome"; LIMITATIONS rewrites the BUG-089 bullet and adds "Some device-path stops are accidental".
-- Uncommitted, in this handoff's commit: `.claude/settings.json` sets `"onFailure": "block"` on the guard's entry; `docs/decisions/0002-dev-guards.md` amended to say so.
+- `55e7385` contract (D1 to D6); `be65ad6` amended after the red-team (D1, D3 changed).
+- `8af3440` research: `docs/research/cloud-agents.md`, `docs/research/github-codeowners-protection.md`.
+- `ad82dd5` test, `589175d` feat: `kit/bin/check-instructions.mjs`, run in verify; raw U+FEFF in `check-lessons.mjs` and `install-guard.mjs` replaced by escapes.
+- `42d6d58` test, `93183d6` feat: workflow template (3 OS, Node 24, actions v7); this repo's workflow is the template but for its `KIT:` line. `363d4cb` feat: CODEOWNERS template.
+- `ebb3a9f` docs: `docs/github-setup.md`; LIMITATIONS "GitHub layer".
+- `2817607` red-team (F1 to F8); `9b56568` test, `74847ca` fix: F1 (the workflow runs both kit checks itself), F2 (Unicode `Default_Ignorable_Code_Point` outside whole emoji), F4 (symlinked folders), F7 (lone CR); `c593081` docs.
+- `ce6c109` round 1 PASS (BUG-104 Major, 105 to 107 Minor). `8d8603f`, `32f9515`: BUG-104, a protected file must be valid UTF-8.
+- `c2ff399` round 2 FAIL (BUG-108 Critical). `135129d`, `a7c61bc`, `4a6d26f`: NUL bytes fail; control characters but tab, LF and CR fail.
+- `342ec75` round 3 FAIL (BUG-109 Critical). `d6f9896`, `4eae444`: a `working-tree-encoding` attribute on a protected file fails.
+- `97bd7f3` round 4 FAIL (BUG-110 Critical, 111, 112 Minor). `aaadf93`, `5f75ade`: the attribute is asked at the file's path and at its real path.
+- `6dd3b5b` round 5 PASS.
+
+Commit messages that are wrong (history not rewritten):
+
+- `a7c61bc` was committed with verify red (262/263: the kit import rule read `Buffer.from("# Rules")` in the new test as an import); `4a6d26f` fixed the test.
+- `c2ff399` says the round 2 evaluator used "about 28k tokens"; the harness count is 39.1k.
 
 ## Test status
 
 ```
 > lessons-register@0.0.0 verify
-> node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node --test && node evals/run.mjs --gate
+> node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node kit/bin/check-instructions.mjs && node --test && node evals/run.mjs --gate
 
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 check-lessons: ok (lessons/team-lessons.md, 2 lessons)
-ℹ tests 239
-ℹ pass 239
+check-instructions: ok (17 instruction files)
+ℹ tests 267
+ℹ pass 267
 ℹ fail 0
 ℹ skipped 0
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
@@ -45,35 +54,46 @@ score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
 evals exit=0
 ```
 
-Holdout not re-run: `kit/` and the eval suites are unchanged since `a712813`
-(guard 17/17, lessons 7/7). No evaluator run for 05b: no code diff reaches `main`.
-Subagent tokens: red-teamer 64.3k (budget 40k).
+Holdout (evaluator, `--quiet`, every round): guard 17/17, lessons 7/7. Round 5
+(`harness/sprint-06-eval.md`): Protection 10, Correctness 9, Friction 9, Portability 8
+(CI not run), Honesty 9, Simplicity 9. Mutation checks (session scratchpad, main
+session): 21 mutants, all killed; the evaluator's round 1 run left two alive (BUG-106).
+
+Subagent tokens (harness count) against budget: docs-researcher 101.6k (80k + 20k),
+red-teamer 45.5k (40k), evaluator 77.7k (60k), 39.1k (30k), 41.4k (30k), 36.7k (30k),
+34.8k (25k), code-simplifier 21.0k (25k, no change). Total about 398k; every
+evaluator run went over its budget.
 
 ## Decisions
 
-- BUG-089: the rewrite let five device-path spellings of the register through (table in the contract's "Outcome"), the third bug where the guard reads a Windows device path differently from the writer. Offered "deny every device path" (recommended), "ask on every device path" or "block the harm only", the maintainer chose block the harm only: revert, and record the limit in `docs/LIMITATIONS.md`. A rule for every device path needs a spec decision first.
-- P-guard-01..08 not promoted: 01..07 expect deny where `decide()` allows today, so promoting them turns guard/dev red until a device-path rule exists. A person promotes cases.
-- `"onFailure": "block"` on this repo's guard entry (maintainer, 2026-12-03), now that Claude Code is past 2.1.295; ADR `docs/decisions/0002-dev-guards.md`, "Amended 2026-12-03". The dev hook (`scripts/dev/protect-harness.mjs`) entry is unchanged: not asked, and the `deny` rule on holdout files backs it.
-- AC-04.3 and the user-level `--apply`: not run yet (maintainer, 2026-12-03).
+- D1 changed (red-team F1, maintainer): the workflow runs `check-lessons` and `check-instructions` as its own steps, because `package.json`'s verify line is covered by no guard and no code owner.
+- D3 changed (F2, maintainer): Unicode's `Default_Ignorable_Code_Point` (4,174 code points) in place of a 21-entry list, whole `RGI_Emoji` sequences exempt; the list missed 14 invisible characters.
+- Control characters other than tab, LF and CR fail (maintainer): ESC codes and backspace hide text in a terminal; found by the main session, not a reviewer.
+- Encoding, four bugs of one class (BUG-104, 108, 109, 110: the check read a file in other bytes than an agent might). BUG-104: the maintainer chose the fail-safe "must be valid UTF-8" over failing only the attribute. Each byte test then had a dodge; the class closed when the route that changes the bytes (a `working-tree-encoding` attribute, at the file's path and its real path) failed, and the docs claimed only "read as UTF-8".
+- Fix rounds 3 and 4 went past the sprint command's limit of two, each approved by the maintainer.
+- Actions at v7: checkout v7 blocks fork code only for `pull_request_target` and `workflow_run` (research note, section 9). macOS added (D2), kept only if its job is no slower than Windows.
+- BUG-105, 106, 107 [Minor] deferred by the standing rule (fix behavior bugs before a first pull request, defer message and test-gap ones); BUG-112 was fixed with BUG-110.
+- No CODEOWNERS file for this repo: it would name the maintainer's account in a public file.
 
 ## Artifacts
 
-- `harness/sprint-05b-contract.md` (contract and "Outcome").
-- `evals/proposed/2026-12-03-guard-cli-prefixes.md`, `.jsonl` (P-guard-01..08, open questions for a device-path rule).
-- `docs/LIMITATIONS.md` (guard hook: device paths to a share; accidental stops).
-- `.claude/settings.json`, `docs/decisions/0002-dev-guards.md`.
-- Pull request #7: https://github.com/ryanjmichie-git/lessons-register/pull/7
+- `kit/bin/check-instructions.mjs`; `kit/test/check-instructions.test.mjs` (23 tests).
+- `kit/templates/github/workflows/verify.yml`, `kit/templates/github/CODEOWNERS`; `.github/workflows/verify.yml`.
+- `docs/github-setup.md`; `docs/LIMITATIONS.md` ("GitHub layer"); `docs/research/cloud-agents.md`, `docs/research/github-codeowners-protection.md`.
+- `harness/sprint-06-contract.md`, `harness/sprint-06-eval.md` (rounds 1 to 5); `evals/proposed/2026-12-03-ci.md` (red-team, 10 proposed tests).
 
 ## Proposed lessons
 
-- Before changing how the guard reads a path, run the spellings with `..` and a doubled separator right after the changed part through the old and the new CLI, and check where Node writes each one. Source: `harness/sprint-05b-contract.md`, "Outcome".
-- Rewrite HANDOFF.md and NEXT_SESSION.md after a push or a pull request, not only before. Source: `NEXT_SESSION.md` at `5f29e8f` still said "last commit e2c4e87" while pull request #7 was open.
-- Carried, not yet promoted: the two in `git show 9ba0b67:HANDOFF.md` and every item it carries.
+- Commit a fix only when `npm run verify` exits 0: chain the commit to verify's exit code; a pipe to grep hides it. Source: commit `a7c61bc`, committed with 262/263.
+- Build a hidden or control character from its code point (`String.fromCodePoint(0x202e)`); never type a `\u` escape in a file or command: the Write, Edit and Bash tools write the raw character. Source: `git show 589175d -- kit/bin/check-lessons.mjs` (a raw U+FEFF in a regex).
+- When a check must read a file as an agent does, close the route that changes the bytes (an attribute, a link) instead of guessing the encoding harder. Source: `harness/sprint-06-eval.md`, BUG-104, 108, 109, 110.
+- Carried, not yet promoted: the three in `git show 3b729ba:HANDOFF.md` and every item it carries.
 
 ## What's next
 
-1. With the maintainer's OK: push this handoff's commit to pull request #7, add the `onFailure` change to its description, wait for CI on both legs, then the maintainer merges (or asks Claude to).
-2. The maintainer runs `node kit/bin/install-guard.mjs` (dry run), then `--apply` on the real profile, then the README's AC-04.3 check once. Record the date and the result here.
-3. Sprint 6 (spec 06, GitHub enforcement): after the merge, branch `feature/06-<slug>` from `main`, plan mode, `harness/sprint-06-contract.md` from `harness/templates/contract.md`, approval before code. R6.5 needs the `docs-researcher`; AC-06.3 needs a push and a throwaway branch (ask first).
-4. BUG-089 class: a rule for every `\\?\` and `\\.\` path needs a spec 02 decision; open questions in `evals/proposed/2026-12-03-guard-cli-prefixes.md`.
-5. Carried: the flaky Stop gate test (`kit/test/stop-verify.test.mjs:296`, `git show 9ba0b67:HANDOFF.md`, item 3); known issues BUG-092, 093, 094, 101, 102, 103; the manual checks (AC-05.5, the "repo is red" `systemMessage`, sprint 02, Cursor); the other proposed cases; housekeeping of temp folders.
+1. Ask, then push `feature/06-github-enforcement` and open the pull request. CI must be green on windows-latest, ubuntu-latest and macos-latest; compare the macOS job time with Windows (D2) and drop macOS from both workflows and the AC-06.1 test if it is slower.
+2. After the merge, AC-06.3: the maintainer makes a throwaway branch from `main` and commits an edit to `lessons/team-lessons.md` by hand (the guard denies an agent's edit there by design). Claude pushes it (ask), opens a draft pull request, records that `check-lessons` fails on each leg, closes it and deletes the branch (ask).
+3. D6, with the maintainer's OK: run `docs/github-setup.md`'s `gh api -X PUT` on this repo's `main`, record the output and the `required_status_checks` GET, and drop "The command has not been run against a repository yet" from the doc.
+4. Sprint 7 (spec 07, docs and release): README rewrite, `docs/GUARDING-INSTRUCTION-FILES.md`, LIMITATIONS in three parts, docs-reviewer PASS; ask the maintainer about R7.4 and R7.6 first.
+5. The maintainer's manual checks: AC-04.3 (not run as of 2026-12-03) and AC-05.5; record dates here.
+6. Carried: BUG-089 class (a device-path rule needs a spec 02 decision); the guard's symlink gap (LIMITATIONS); BUG-092, 093, 094, 101, 102, 103, 105, 106, 107; the flaky Stop gate test (`kit/test/stop-verify.test.mjs:296`); promoting proposed cases; housekeeping of temp folders.
