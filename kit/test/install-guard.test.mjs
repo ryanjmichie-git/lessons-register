@@ -3,9 +3,9 @@
 // at a temp folder too, so no run can reach the real home folder (R4.6).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -182,6 +182,64 @@ test("R4.4: apply then remove gives back a settings file without a hooks key", (
   assert.equal(install(["--apply", "--home", h]).code, 0);
   assert.equal(install(["--remove", "--home", h]).code, 0);
   assert.deepEqual(readSettings(h), { theme: "dark" });
+});
+
+test("R4.2: a backup never overwrites an earlier one", () => {
+  const h = home();
+  writeSettings(h, OTHER);
+  const earlier = join(config(h), "settings.json.2026-01-01T00-00-00-000Z.bak");
+  writeFileSync(earlier, "an earlier backup\n");
+  const freeze = `data:text/javascript,${encodeURIComponent('Date.prototype.toISOString = () => "2026-01-01T00:00:00.000Z";')}`;
+  const r = spawnSync(process.execPath, ["--import", freeze, INSTALL, "--apply", "--home", h], { encoding: "utf8", env: env() });
+  assert.equal(r.status, 1, r.stdout);
+  assert.equal(readFileSync(earlier, "utf8"), "an earlier backup\n");
+  assert.deepEqual(readSettings(h), OTHER);
+});
+
+test("R4.2: when the copy cannot be written, --apply leaves settings.json as it was", () => {
+  const h = home();
+  writeSettings(h, OTHER);
+  writeFileSync(join(config(h), "hooks"), "a file where the hooks folder goes\n");
+  const before = readFileSync(settingsFile(h));
+  const r = install(["--apply", "--home", h]);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(readFileSync(settingsFile(h)), before);
+});
+
+test("R4.4: a group the kit's handler shares with another handler keeps that handler", () => {
+  const h = home();
+  const copy = copyPath(config(h));
+  const mine = { type: "command", command: "my-check" };
+  writeSettings(h, { hooks: { PreToolUse: [{ matcher: "Edit|Write", hooks: [mine, { type: "command", command: "node", args: [copy] }] }] } });
+  assert.equal(install(["--apply", "--home", h]).code, 0);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse, [{ matcher: "Edit|Write", hooks: [mine] }, entry(copy)]);
+  assert.equal(install(["--remove", "--home", h]).code, 0);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse, [{ matcher: "Edit|Write", hooks: [mine] }]);
+});
+
+test("R4.4: when settings.json cannot be written, --remove keeps the copy its entry names", { skip: process.getuid?.() === 0 && "root can write a read-only file" }, () => {
+  const h = home();
+  assert.equal(install(["--apply", "--home", h]).code, 0);
+  chmodSync(settingsFile(h), 0o444);
+  const r = install(["--remove", "--home", h]);
+  chmodSync(settingsFile(h), 0o644);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(readSettings(h).hooks.PreToolUse, [entry(copyPath(config(h)))]);
+  assert.ok(existsSync(copyPath(config(h))));
+});
+
+test("BUG-090: two spellings of one config folder share one entry, and --remove takes out the entry with the copy", (t) => {
+  const h = home();
+  const other = join(dirname(h), basename(h).toUpperCase());
+  if (!existsSync(other)) return t.skip("this disk tells case apart, so the two spellings are two folders");
+  writeSettings(h, OTHER);
+  assert.equal(install(["--apply", "--home", h]).code, 0);
+  assert.equal(install(["--apply", "--home", other]).code, 0);
+  assert.equal(readSettings(h).hooks.PreToolUse.length, OTHER.hooks.PreToolUse.length + 1);
+  const r = install(["--remove", "--home", h]);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(readSettings(h), OTHER);
+  assert.equal(existsSync(copyPath(config(h))), false);
 });
 
 test("R4.4: --remove with nothing installed says so and writes nothing", () => {
