@@ -4,7 +4,8 @@ Date: 2026-12-02. Sprint 04b merged (pull request #5, `d3b9856`). Sprint 05, spe
 the user-level install: contract, build, four evaluator rounds (FAIL, FAIL, PASS, PASS;
 rounds 2 to 4 scoped), code-simplifier (no change). Claude Code VS Code extension on
 Windows 11 (version not checked), Node 24. Branch `feature/05-user-install`, 16 commits
-on `main` (`d3b9856`), plus the handoff commit. Not pushed; no pull request.
+on `main` (`d3b9856`), plus the handoff commits. Pushed; pull request #6 is open, CI
+green on both legs after one rerun (see the flake below); not merged.
 
 ## Built
 
@@ -63,6 +64,19 @@ tests is killed except round 4's M1 (drop the `onFailure` condition of the Block
 check), M2 (drop its `isAbsolute`), M5 (Blocked only when the copy was gone before the
 run): BUG-103.
 
+CI on pull request #6 (run 47011078300, at `5612046`): windows-latest passed. ubuntu-latest
+failed once, in a Stop gate test this branch does not touch, and passed on a rerun of
+that job: 239 tests, 227 pass, 0 fail, 12 skipped (eleven need Windows or a disk that
+ignores case; one is this sprint's two-spellings test); guard/dev 68/68, lessons/dev 17/17.
+The failure, from the first attempt's log:
+
+```
+✖ decision 8: identical failures match when long output moves the 4,000-character cut (263.128816ms)
+  AssertionError [ERR_ASSERTION]: decision 10: no decision next to the message
+    actual: [ 'decision', 'reason' ],
+    expected: [ 'systemMessage' ],
+```
+
 Subagent tokens (harness count): evaluator round 1 78.6k (budget 80k), round 2 61.6k
 (60k), round 3 68.3k (60k), round 4 47.1k (45k); code-simplifier 21.8k (30k).
 
@@ -89,8 +103,9 @@ Subagent tokens (harness count): evaluator round 1 78.6k (budget 80k), round 2 6
 
 ## What's next
 
-1. The maintainer reviews `feature/05-user-install`; with approval, push it and open a pull request. Known issues for its body: BUG-092, 093, 094, 101, 102, 103; the `774eeae` subject.
+1. The maintainer reviews and merges pull request #6 (https://github.com/ryanjmichie-git/lessons-register/pull/6). Its body lists the known issues: BUG-092, 093, 094, 101, 102, 103; the `774eeae` subject.
 2. After the merge: BUG-089 on its own branch (`docs/LIMITATIONS.md`, guard real constraints).
-3. Upgrade Claude Code to 2.1.295+, then run the README's AC-04.3 check once and record the date here; add `"onFailure": "block"` to this repo's guard entry.
-4. Sprint 6: spec 06, GitHub enforcement, from the updated `main`.
-5. Carried: the manual checks (AC-05.5, the "repo is red" `systemMessage`, the sprint 02 checks, Cursor loading the block and `.claude/skills/`); promote the other proposed cases (`evals/proposed/2026-12-01-evaluator.*`, `2026-12-02-evaluator.*`, `-sprint-02.*`, `-evaluator-sprint-03.*`, `-evaluator-sprint-04.*`); housekeeping (`%TEMP%\stop verify 68Rfuq`, `stop verify vqISMr`, the `%TEMP%\lessons-eval-*` leak, the old scratchpad `r3n`; this session's scratchpad holds `try home *`, `bug090 home *`, `bug095 home *` and the round scripts, outside the repo).
+3. A flaky Stop gate test, on its own branch: `kit/test/stop-verify.test.mjs:296` ("decision 8: identical failures match when long output moves the 4,000-character cut") failed once on ubuntu-latest (run 47011078300, first attempt) and passed on the rerun. It passed on ubuntu-latest in the eight earlier runs since sprint 03, and in 40 isolated runs on Windows. Ruled out: chunk boundaries (the shape rule at `kit/bin/stop-verify.mjs:141` gave the same shape for 20,000 random chunkings of the test's output). Not ruled out: the check's output cut short when `check.cjs` calls `process.exit(1)` right after 300 lines, or the gate's 1-second read after the shell exits (`PIPE_GRACE_MS`, `kit/bin/stop-verify.mjs:25`) running out on a busy runner. Needs a Linux run to reproduce (WSL here has no Node).
+4. Upgrade Claude Code to 2.1.295+, then run the README's AC-04.3 check once and record the date here; add `"onFailure": "block"` to this repo's guard entry.
+5. Sprint 6: spec 06, GitHub enforcement, from the updated `main`.
+6. Carried: the manual checks (AC-05.5, the "repo is red" `systemMessage`, the sprint 02 checks, Cursor loading the block and `.claude/skills/`); promote the other proposed cases (`evals/proposed/2026-12-01-evaluator.*`, `2026-12-02-evaluator.*`, `-sprint-02.*`, `-evaluator-sprint-03.*`, `-evaluator-sprint-04.*`); housekeeping (`%TEMP%\stop verify 68Rfuq`, `stop verify vqISMr`, the `%TEMP%\lessons-eval-*` leak, the old scratchpad `r3n`; this session's scratchpad holds `try home *`, `bug090 home *`, `bug095 home *` and the round scripts, outside the repo).
