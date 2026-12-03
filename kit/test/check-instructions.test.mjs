@@ -274,6 +274,32 @@ test("BUG-108: a .gitattributes working-tree-encoding of UTF-16LE, without a BOM
   assert.match(r.out, /^CLAUDE\.md: not UTF-8 text/m);
 });
 
+test("BUG-109: a working-tree-encoding attribute on a protected file fails, whatever the file holds; on another file it does not", (t) => {
+  const dir = repo(t, {
+    ".gitattributes": "CLAUDE.md working-tree-encoding=UTF-16LE\nsrc/*.txt working-tree-encoding=UTF-16\n",
+    "CLAUDE.md": "# Rules\n",
+    "src/a.txt": "x\n",
+  });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  const lines = r.lines.filter((line) => line.includes("working-tree-encoding"));
+  assert.equal(lines.length, 1, r.out);
+  assert.match(lines[0], /^CLAUDE\.md: \.gitattributes gives it working-tree-encoding=UTF-16LE/);
+});
+
+test("BUG-109: UTF-16 text with no NUL byte, checked out through working-tree-encoding, fails", (t) => {
+  const dir = repo(t, { "CLAUDE.md": [0x4e2d, 0x5b57, 0x202e, 0x7b2c, 0x4e5d, 0x6b65].map(ch).join("") });
+  git(dir, "add", "-A");
+  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "x");
+  write(dir, ".gitattributes", "CLAUDE.md working-tree-encoding=UTF-16LE\n");
+  rmSync(join(dir, "CLAUDE.md"));
+  git(dir, "checkout", "--", "CLAUDE.md");
+  if (readFileSync(join(dir, "CLAUDE.md")).length !== 12) return t.skip("git here does not re-encode on checkout");
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^CLAUDE\.md: \.gitattributes gives it working-tree-encoding=UTF-16LE/m);
+});
+
 test("R6.4: control characters other than tab, line feed and carriage return fail, one line each", (t) => {
   const esc = ch(0x1b);
   const dir = repo(t, { "CLAUDE.md": `a${esc}[8mhidden${esc}[0m\r\nb${ch(0x08)}\nc${ch(0x85)}\n\td${ch(0x0c)}\n` });
