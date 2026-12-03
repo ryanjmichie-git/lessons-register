@@ -233,11 +233,20 @@ Guard hook:
 - **Speed.** On Windows the hook adds about 70 ms to each file edit in a repo, and
   about 50 ms outside one, git calls included (median of 20 runs on Windows 11,
   2026-12-02). A file inside a repo that sits in another repo takes one more git call.
-- **One path form to the register asks instead of deny** (BUG-089,
-  `harness/sprint-04b-eval.md`, round 3). On Windows, a Write to the register through
-  `\\?\UNC\localhost\C$\...` gets the guard's fail-closed "could not decide" ask, not
-  the deny the other forms of that path get: the git lookup fails on that form. The
-  edit is still stopped. A fix is planned on its own branch.
+- **Device paths to a share ask "could not decide"** (BUG-089,
+  `harness/sprint-04b-eval.md`, round 3). On Windows, an edit to any file through
+  `\\?\UNC\...`, `\\.\UNC\...` or `\\?\GLOBALROOT\Device\Mup\...` gets the guard's
+  fail-closed "could not decide" ask: for the register, ask instead of deny; for an
+  ordinary file, ask instead of allow. Node reads these as a share named `UNC` (or
+  `GLOBALROOT`), so the guard's walk up the folders climbs past the real share and a
+  lookup fails. A fix that rewrote `\\?\UNC\` to `\\` was tried and reverted: it let
+  five spellings with `..` or a doubled separator write the register (sprint 05b).
+- **Some device-path stops are accidental.** For a device path (`\\?\...`, `\\.\...`),
+  `decide()` alone allows some spellings of the register, such as `\\.\UNC\..\C:\...`
+  and `\\?\\C:\...`; the hook stops them through its real-path lookup or a lookup that
+  fails, not through a rule. All 36 device spellings of the register tried on
+  2026-12-03 were stopped (`harness/sprint-05b-contract.md`, "Outcome"); one not yet
+  tried could get through.
 
 Stop gate:
 

@@ -63,3 +63,8 @@ The lessons rule moved from `scripts/dev/protect-harness.mjs` to the kit's own g
 hook on Edit, Write and NotebookEdit. The dev hook keeps only the holdout rule. The
 guard is registered without `"onFailure": "block"` for now: that field needs Claude
 Code v2.1.295, and this machine runs 2.1.292. Add it after upgrading.
+
+## Amended 2026-12-03
+
+This machine runs Claude Code 2.1.334 (`claude --version`). The guard's entry in
+`.claude/settings.json` now sets `"onFailure": "block"` (maintainer).

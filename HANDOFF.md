@@ -1,33 +1,28 @@
 # Handoff
 
-Date: 2026-12-02. Sprint 04b merged (pull request #5, `d3b9856`). Sprint 05, spec 04,
-the user-level install: contract, build, four evaluator rounds (FAIL, FAIL, PASS, PASS;
-rounds 2 to 4 scoped), code-simplifier (no change). Claude Code VS Code extension on
-Windows 11 (version not checked), Node 24. Branch `feature/05-user-install`, 16 commits
-on `main` (`d3b9856`), plus the handoff commits. Pushed; pull request #6 is open, CI
-green on both legs after one rerun (see the flake below); not merged.
+Date: 2026-12-03. Sprint 05b, BUG-089: fix built, then reverted; BUG-089 stays a known
+limitation. Branch `feature/05b-unc-git-lookup`, made from `main` (`e2c4e87`), pushed;
+pull request #7 open, CI green on both legs at `5f29e8f` (run 47040335690). This
+handoff's commit (with the `onFailure` change) is not pushed yet. Claude Code:
+`claude --version` reports 2.1.334 (the VS Code extension's own version not checked);
+Windows 11, Node 24.
 
 ## Built
 
-- `9a0d97a` docs: contract approved (`harness/sprint-05-contract.md`, 9 design decisions); spec 04 R4.7 says the installer skips Cursor.
-- `161d5ae` test (18 tests, all failing), `5133953` feat: `kit/bin/install-guard.mjs`, `4bc42c7` docs: README user-profile setup and AC-04.3 manual check; LIMITATIONS user install and BUG-089.
-- `24cfb28` eval round 1 FAIL (BUG-090 [Major]: `c:` vs `C:` left the entry and deleted the copy, blocking every edit; BUG-091..094).
-- `bddfdcc` test, `774eeae` fix: the kit's entry is matched on the resolved path, without case on win32 and darwin.
-- `4c0f76e` eval round 2 FAIL (BUG-095 [Major]: junction, 8.3, `\\?\`, UNC spellings; BUG-096, 097).
-- `0609b80` test, `80c7497` fix: safety net (the copy stays while any entry left may run it); only an absolute path is the kit's; `4310689` docs.
-- `58a60ec` eval round 3 PASS (BUG-098, 099, 100 open).
-- `904a35f` test, `1765535` fix: `--remove` names an entry left that runs a missing copy, says every edit is blocked, exits 1; `5a56230` docs.
-- `a712813` eval round 4 PASS (BUG-101, 102, 103 deferred).
-
-Commit messages that are wrong (history not rewritten):
-
-- `774eeae`: "so no entry is left naming a missing script" held only for case spellings; round 2 found BUG-095.
+- `9ba0b67` docs: handoff after pull request #6 merged.
+- `e2899f1` docs: sprint 05b contract approved (`harness/sprint-05b-contract.md`).
+- `fef6076` test, `b898213` fix (rewrite `\\?\UNC\` and `\\.\UNC\` to `\\` before the CLI's lookups), `be2c518` docs.
+- `fd0b382` fix: revert of those three; `kit/` is byte-equal to `main` again.
+- `7b8746f` eval: red-teamer proposes P-guard-01..08 (`evals/proposed/2026-12-03-guard-cli-prefixes.*`).
+- `5f29e8f` docs: the contract's "Outcome"; LIMITATIONS rewrites the BUG-089 bullet and adds "Some device-path stops are accidental".
+- Uncommitted, in this handoff's commit: `.claude/settings.json` sets `"onFailure": "block"` on the guard's entry; `docs/decisions/0002-dev-guards.md` amended to say so.
 
 ## Test status
 
 ```
 > lessons-register@0.0.0 verify
 > node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node --test && node evals/run.mjs --gate
+
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 check-lessons: ok (lessons/team-lessons.md, 2 lessons)
 ℹ tests 239
@@ -42,6 +37,7 @@ verify exit=0
 
 > lessons-register@0.0.0 evals
 > node evals/run.mjs
+
 guard/dev: 68/68 pass | critical 0 | soft 0 | friction 0 | errors 0
 score guard/dev critical=0 soft=0 friction=0 errors=0 pass=68/68
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
@@ -49,63 +45,35 @@ score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
 evals exit=0
 ```
 
-Holdout, run by the main session with `--quiet`, at `a712813`:
-
-```
-score guard/holdout critical=0 soft=0 friction=0 errors=0 pass=17/17
-score lessons/holdout critical=0 soft=0 friction=0 errors=0 pass=7/7
-```
-
-Round 4 (scoped, `harness/sprint-05-eval.md`): PASS, Protection 10, Correctness 8,
-Friction 8, Portability 8 (CI not run), Honesty 9, Simplicity 9.
-
-Mutation checks (scratch scripts, session scratchpad): every mutant on the install
-tests is killed except round 4's M1 (drop the `onFailure` condition of the Blocked
-check), M2 (drop its `isAbsolute`), M5 (Blocked only when the copy was gone before the
-run): BUG-103.
-
-CI on pull request #6 (run 47011078300, at `5612046`): windows-latest passed. ubuntu-latest
-failed once, in a Stop gate test this branch does not touch, and passed on a rerun of
-that job: 239 tests, 227 pass, 0 fail, 12 skipped (eleven need Windows or a disk that
-ignores case; one is this sprint's two-spellings test); guard/dev 68/68, lessons/dev 17/17.
-The failure, from the first attempt's log:
-
-```
-✖ decision 8: identical failures match when long output moves the 4,000-character cut (263.128816ms)
-  AssertionError [ERR_ASSERTION]: decision 10: no decision next to the message
-    actual: [ 'decision', 'reason' ],
-    expected: [ 'systemMessage' ],
-```
-
-Subagent tokens (harness count): evaluator round 1 78.6k (budget 80k), round 2 61.6k
-(60k), round 3 68.3k (60k), round 4 47.1k (45k); code-simplifier 21.8k (30k).
+Holdout not re-run: `kit/` and the eval suites are unchanged since `a712813`
+(guard 17/17, lessons 7/7). No evaluator run for 05b: no code diff reaches `main`.
+Subagent tokens: red-teamer 64.3k (budget 40k).
 
 ## Decisions
 
-- The installer writes `"onFailure": "block"` in the entry; the README says to install Claude Code 2.1.295+ first (maintainer). What older versions do with the field is not documented.
-- Contract assumptions approved with the plan: copy at `<config>/hooks/lessons-register/`; `--remove` acts without `--apply`; `CLAUDE_CONFIG_DIR` honored when `--home` is absent; settings rewritten in 2-space JSON with a timestamped backup.
-- BUG-095, the second bug of its class: the maintainer chose the safety net over a new identity rule (recommended) or a real-path compare. Cost, in LIMITATIONS: through a junction, symlink, 8.3, `\\?\` or UNC spelling, `--apply` adds a second entry and the guard runs twice until it is removed.
-- After the round 3 PASS, BUG-098 to 100 fixed with a scoped re-check (maintainer). After round 4, BUG-101 [Minor, wrong advice in a message], BUG-102 [Nit], BUG-103 [Minor, test gaps] deferred by the standing rule (fix behavior bugs before a first PR, defer message and nit ones), as BUG-092 [Minor, raw Node error text], 093 and 094 [Nit, contract wording] were.
-- One test commit and one feat commit for R4.1 to R4.7, not one per requirement group as the plan said: the installer is one file.
-- No red-teamer: the guard did not change. code-simplifier found nothing to cut.
+- BUG-089: the rewrite let five device-path spellings of the register through (table in the contract's "Outcome"), the third bug where the guard reads a Windows device path differently from the writer. Offered "deny every device path" (recommended), "ask on every device path" or "block the harm only", the maintainer chose block the harm only: revert, and record the limit in `docs/LIMITATIONS.md`. A rule for every device path needs a spec decision first.
+- P-guard-01..08 not promoted: 01..07 expect deny where `decide()` allows today, so promoting them turns guard/dev red until a device-path rule exists. A person promotes cases.
+- `"onFailure": "block"` on this repo's guard entry (maintainer, 2026-12-03), now that Claude Code is past 2.1.295; ADR `docs/decisions/0002-dev-guards.md`, "Amended 2026-12-03". The dev hook (`scripts/dev/protect-harness.mjs`) entry is unchanged: not asked, and the `deny` rule on holdout files backs it.
+- AC-04.3 and the user-level `--apply`: not run yet (maintainer, 2026-12-03).
 
 ## Artifacts
 
-- `kit/bin/install-guard.mjs` (160 lines); `kit/test/install-guard.test.mjs` (26 tests).
-- `harness/sprint-05-contract.md`, `harness/sprint-05-eval.md` (rounds 1 to 4).
-- `specs/04-user-install.md` (R4.7), `README.md` ("User-profile setup", AC-04.3 check), `docs/LIMITATIONS.md` (user install, BUG-089, not yet verified).
+- `harness/sprint-05b-contract.md` (contract and "Outcome").
+- `evals/proposed/2026-12-03-guard-cli-prefixes.md`, `.jsonl` (P-guard-01..08, open questions for a device-path rule).
+- `docs/LIMITATIONS.md` (guard hook: device paths to a share; accidental stops).
+- `.claude/settings.json`, `docs/decisions/0002-dev-guards.md`.
+- Pull request #7: https://github.com/ryanjmichie-git/lessons-register/pull/7
 
 ## Proposed lessons
 
-- Before deleting a file that a config entry runs, check the written config for any entry that may still run it, under any spelling; never rely on the compare that chose what to remove. Source: BUG-090 and BUG-095 in `harness/sprint-05-eval.md`.
-- In kit tests, pass a Node flag with its value as `--flag=value`: the kit import check reads `"--import", x` as an import. Source: `tests/kit-rules.test.mjs:29`, commit `774eeae`.
-- Carried, not yet promoted: every item in the previous handoff's list (`git show d3b9856:HANDOFF.md`, "Proposed lessons").
+- Before changing how the guard reads a path, run the spellings with `..` and a doubled separator right after the changed part through the old and the new CLI, and check where Node writes each one. Source: `harness/sprint-05b-contract.md`, "Outcome".
+- Rewrite HANDOFF.md and NEXT_SESSION.md after a push or a pull request, not only before. Source: `NEXT_SESSION.md` at `5f29e8f` still said "last commit e2c4e87" while pull request #7 was open.
+- Carried, not yet promoted: the two in `git show 9ba0b67:HANDOFF.md` and every item it carries.
 
 ## What's next
 
-1. The maintainer reviews and merges pull request #6 (https://github.com/ryanjmichie-git/lessons-register/pull/6). Its body lists the known issues: BUG-092, 093, 094, 101, 102, 103; the `774eeae` subject.
-2. After the merge: BUG-089 on its own branch (`docs/LIMITATIONS.md`, guard real constraints).
-3. A flaky Stop gate test, on its own branch: `kit/test/stop-verify.test.mjs:296` ("decision 8: identical failures match when long output moves the 4,000-character cut") failed once on ubuntu-latest (run 47011078300, first attempt) and passed on the rerun. It passed on ubuntu-latest in the eight earlier runs since sprint 03, and in 40 isolated runs on Windows. Ruled out: chunk boundaries (the shape rule at `kit/bin/stop-verify.mjs:141` gave the same shape for 20,000 random chunkings of the test's output). Not ruled out: the check's output cut short when `check.cjs` calls `process.exit(1)` right after 300 lines, or the gate's 1-second read after the shell exits (`PIPE_GRACE_MS`, `kit/bin/stop-verify.mjs:25`) running out on a busy runner. Needs a Linux run to reproduce (WSL here has no Node).
-4. Upgrade Claude Code to 2.1.295+, then run the README's AC-04.3 check once and record the date here; add `"onFailure": "block"` to this repo's guard entry.
-5. Sprint 6: spec 06, GitHub enforcement, from the updated `main`.
-6. Carried: the manual checks (AC-05.5, the "repo is red" `systemMessage`, the sprint 02 checks, Cursor loading the block and `.claude/skills/`); promote the other proposed cases (`evals/proposed/2026-12-01-evaluator.*`, `2026-12-02-evaluator.*`, `-sprint-02.*`, `-evaluator-sprint-03.*`, `-evaluator-sprint-04.*`); housekeeping (`%TEMP%\stop verify 68Rfuq`, `stop verify vqISMr`, the `%TEMP%\lessons-eval-*` leak, the old scratchpad `r3n`; this session's scratchpad holds `try home *`, `bug090 home *`, `bug095 home *` and the round scripts, outside the repo).
+1. With the maintainer's OK: push this handoff's commit to pull request #7, add the `onFailure` change to its description, wait for CI on both legs, then the maintainer merges (or asks Claude to).
+2. The maintainer runs `node kit/bin/install-guard.mjs` (dry run), then `--apply` on the real profile, then the README's AC-04.3 check once. Record the date and the result here.
+3. Sprint 6 (spec 06, GitHub enforcement): after the merge, branch `feature/06-<slug>` from `main`, plan mode, `harness/sprint-06-contract.md` from `harness/templates/contract.md`, approval before code. R6.5 needs the `docs-researcher`; AC-06.3 needs a push and a throwaway branch (ask first).
+4. BUG-089 class: a rule for every `\\?\` and `\\.\` path needs a spec 02 decision; open questions in `evals/proposed/2026-12-03-guard-cli-prefixes.md`.
+5. Carried: the flaky Stop gate test (`kit/test/stop-verify.test.mjs:296`, `git show 9ba0b67:HANDOFF.md`, item 3); known issues BUG-092, 093, 094, 101, 102, 103; the manual checks (AC-05.5, the "repo is red" `systemMessage`, sprint 02, Cursor); the other proposed cases; housekeeping of temp folders.
