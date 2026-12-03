@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -169,6 +169,51 @@ test("R6.4: a config that cannot be read fails with the reason", (t) => {
   const r = check(dir);
   assert.equal(r.code, 1, r.out);
   assert.match(r.out, /check-instructions: \.lessons-register\.json: cannot parse it as JSON/);
+});
+
+test("R6.4 (F2): every default-ignorable code point outside an emoji fails, named or by its code point", (t) => {
+  const missed = [0x00ad, 0x034f, 0x115f, 0x180e, 0x2061, 0x2064, 0x206a, 0x3164, 0xfe0f, 0xe0100, 0xe01ef];
+  const dir = repo(t, { "AGENTS.md": missed.map((cp) => `x${ch(cp)}y\n`).join("") });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  const lines = reported(r);
+  assert.equal(lines.length, missed.length, r.out);
+  missed.forEach((cp, i) => assert.ok(lines[i].startsWith(`AGENTS.md:${i + 1}:2: ${hex(cp)} `), `${lines[i]}\nexpected ${hex(cp)}`));
+});
+
+test("R6.4 (F2, F6): whole emoji sequences pass; selectors smuggled after an emoji fail", (t) => {
+  const family = [0x1f468, 0x200d, 0x1f469, 0x200d, 0x1f467].map(ch).join("");
+  const heart = ch(0x2764) + ch(0xfe0f);
+  const scotland = [0x1f3f4, 0xe0067, 0xe0062, 0xe0073, 0xe0063, 0xe0074, 0xe007f].map(ch).join("");
+  const ok = repo(t, { "CLAUDE.md": `# Team ${family} ${heart} ${scotland}\n` });
+  const first = check(ok);
+  assert.equal(first.code, 0, first.out);
+  const bad = repo(t, { "CLAUDE.md": `Hi ${ch(0x1f600)}${[0xe0100, 0xe0101, 0xe0102].map(ch).join("")}\n` });
+  const r = check(bad);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(reported(r).map((line) => line.split(": ")[0]), ["CLAUDE.md:1:5", "CLAUDE.md:1:6", "CLAUDE.md:1:7"]);
+});
+
+test("R6.4 (F7): a lone CR ends a line, as a CRLF does", (t) => {
+  const dir = repo(t, { "CLAUDE.md": `a\rb\r${RLO}\r` });
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(reported(r)[0], /^CLAUDE\.md:3:1: U\+202E /);
+});
+
+test("R6.4 (F4): a symlink to a folder is followed, and each file is judged at its path through the link", (t) => {
+  const dir = repo(t, { "docs/x/deploy/SKILL.md": `${RLO}\n`, "docs/x/deploy/notes.txt": "ok\n" });
+  mkdirSync(join(dir, ".claude"));
+  try {
+    symlinkSync(join("..", "docs", "x"), join(dir, ".claude", "skills"), "dir");
+  } catch (error) {
+    if (error.code === "EPERM") return t.skip("this system cannot make a symlink");
+    throw error;
+  }
+  git(dir, "add", "-A");
+  const r = check(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(reported(r).map((line) => line.split(": ")[0]), [".claude/skills/deploy/SKILL.md:1:1"]);
 });
 
 test("R6.4 friction: the kit's own scripts pass the check as an adopter's .claude/hooks copies", (t) => {

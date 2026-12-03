@@ -55,6 +55,15 @@ test("AC-06.1: the workflow runs verify on pull requests and on pushes to main, 
   }
 });
 
+test("R6.1 (F1): the workflow runs both kit checks itself, so an edit to package.json cannot switch them off", () => {
+  const lines = trimmedLines(github("workflows/verify.yml"));
+  assert.ok(lines.includes("KIT: .claude/hooks"), "the scripts' folder, where the settings template puts the guard");
+  assert.deepEqual(
+    lines.filter((line) => line.startsWith("- run:")),
+    ["- run: node ${{ env.KIT }}/check-lessons.mjs", "- run: node ${{ env.KIT }}/check-instructions.mjs", "- run: npm run verify"],
+  );
+});
+
 test("AC-06.1: the workflow uses the current major of each action (docs/research/github-codeowners-protection.md, section 9)", () => {
   const uses = trimmedLines(github("workflows/verify.yml")).filter((line) => line.startsWith("- uses:"));
   assert.deepEqual(uses, ["- uses: actions/checkout@v7", "- uses: actions/setup-node@v7"]);
