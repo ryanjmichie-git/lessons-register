@@ -52,6 +52,8 @@ const gitFile = (shown) =>
 
 // On Windows, Claude Code's file tools read /c/Users/... as C:\Users\....
 const fromMsys = (p, platform) => (platform === "win32" ? p.replace(/^\/([a-z])(?=\/|$)/i, (_, drive) => `${drive.toUpperCase()}:`) : p);
+// Node reads \\?\UNC\server\share as a share named UNC, so the CLI's folder walks would climb past the real share.
+const fromUncDevice = (p) => (process.platform === "win32" ? p.replace(/^[\\/]{2}[?.][\\/]UNC[\\/]/i, "\\\\") : p);
 
 // Absolute, with . and .. resolved. On Windows, also what Windows drops when it opens
 // a file, in its order: a \\?\ or \\.\ prefix; then . and .. (so .:x\.. cancels out);
@@ -280,7 +282,7 @@ function hookDecision(stdin) {
   if (given.length === 0 || given.some((p) => typeof p !== "string" || p === "")) return badInput("no file path");
   if (typeof input.cwd !== "string" || !path.isAbsolute(input.cwd)) return badInput("no absolute cwd");
   try {
-    const files = given.map((p) => path.resolve(input.cwd, fromMsys(p, process.platform)));
+    const files = given.map((p) => path.resolve(input.cwd, fromUncDevice(fromMsys(p, process.platform))));
     const results = [...new Set(files.flatMap((file) => [file, realPath(file)]))].flatMap((p) => decideAt(p, input));
     return results.reduce((a, b) => (RANK[b.decision] > RANK[a.decision] ? b : a));
   } catch (error) {
