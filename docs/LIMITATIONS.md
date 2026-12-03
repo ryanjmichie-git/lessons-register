@@ -233,6 +233,11 @@ Guard hook:
 - **Speed.** On Windows the hook adds about 70 ms to each file edit in a repo, and
   about 50 ms outside one, git calls included (median of 20 runs on Windows 11,
   2026-12-02). A file inside a repo that sits in another repo takes one more git call.
+- **One path form to the register asks instead of deny** (BUG-089,
+  `harness/sprint-04b-eval.md`, round 3). On Windows, a Write to the register through
+  `\\?\UNC\localhost\C$\...` gets the guard's fail-closed "could not decide" ask, not
+  the deny the other forms of that path get: the git lookup fails on that form. The
+  edit is still stopped. A fix is planned on its own branch.
 
 Stop gate:
 
