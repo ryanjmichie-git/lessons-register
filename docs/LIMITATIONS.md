@@ -317,6 +317,27 @@ Loading the lessons:
 - **An import inside a code block or a code span is not loaded** (Q1): the import line
   must stand on its own line, as in the template.
 
+GitHub layer (`docs/github-setup.md`):
+
+- **Some agents skip the kit's hooks,** so CI and CODEOWNERS are all that cover them:
+  Claude Code on the web in a project or with several repositories, and Cursor and
+  Codex (the kit ships no hook for them). For the Claude Code GitHub Action and the
+  Copilot coding agent, the docs do not say whether repo hooks run. CI covers an agent's work only when it
+  reaches the repository as a pull request; a commit made with the Action's default
+  `GITHUB_TOKEN` starts no workflow (`docs/research/cloud-agents.md`).
+- **CODEOWNERS matches case exactly** (`docs/research/github-codeowners-protection.md`,
+  section 6). The guard folds case on Windows and macOS, so a `Claude.md` is guarded
+  in the session but has no code owner. CI's `check-instructions` judges case as the
+  runner's disk does: on `ubuntu-latest`, `Claude.md` is not a protected file.
+- **check-instructions knows a fixed list of characters**: bidirectional controls,
+  zero-width characters and Unicode tags. Other invisible or look-alike characters
+  (a Cyrillic `а` for a Latin `a`) pass. It reads every file as UTF-8, so a file saved
+  as UTF-16 is not checked for them. It also fails on legitimate uses: U+200D inside
+  an emoji sequence, U+200C in Persian or Indic text.
+- **A solo maintainer cannot require code owner review** without blocking their own
+  pull requests (`docs/github-setup.md`, section 4); until there is a second reviewer,
+  CODEOWNERS only names who owns what.
+
 ## What "ask" does in each permission mode
 
 The guard answers "ask" for most instruction files, and the template adds `ask` rules
