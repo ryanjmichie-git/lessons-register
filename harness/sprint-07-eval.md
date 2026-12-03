@@ -357,3 +357,17 @@ not a grade.
 copy-table row dropped". The script that ran then dropped only the hooks and settings
 rows; the skill and import rows were never tried, and both survived (BUG-113). History
 is not rewritten; this note and HANDOFF.md record it.
+
+## CI evidence (main session, after the approved push), 2026-12-03
+
+Pull request #10, run 47178270185 at `9896d32`. GitHub's merge state: `CLEAN`. The
+required checks are `verify (windows-latest)` and `verify (ubuntu-latest)` (D6).
+
+| Leg | Result | Time | Tests | Skipped | check-lessons, check-instructions | guard/dev, lessons/dev |
+| --- | --- | --- | --- | --- | --- | --- |
+| windows-latest | pass | 4m22s | 271 pass | 0 | ok, ok (17 instruction files) | 68/68, 17/17 |
+| ubuntu-latest | pass | 45s | 259 pass | 12 | ok, ok (17 instruction files) | 68/68, 17/17 |
+| macos-latest | pass | 53s | 262 pass | 9 | ok, ok (17 instruction files) | 68/68, 17/17 |
+
+The four README tests ran on every leg; the skips are the platform-only tests that were
+already skipped in sprint 6.
