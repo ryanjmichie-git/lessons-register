@@ -1,24 +1,28 @@
 #!/usr/bin/env node
 // Instruction-file check. Fails when a file the guard protects (instruction files,
 // settings, skills, hooks, the lessons register, its copies and the config) holds a
-// character a person cannot see but an agent reads: a bidirectional control, a
-// zero-width character or a Unicode tag (the "rules file backdoor"). A byte order
-// mark is allowed as a file's first character.
+// character a person cannot see but an agent reads: any code point Unicode marks
+// Default_Ignorable (bidirectional controls, zero-width characters, tags, variation
+// selectors and more), the "rules file backdoor". Whole emoji sequences are allowed,
+// and so is a byte order mark as a file's first character.
 //
 // Usage: node check-instructions.mjs [folder]
 // Checks every file git lists in the folder's repository, tracked or untracked and
 // not ignored. Exit 0 when clean, 1 on any problem, one problem per line.
 
 import { spawnSync } from "node:child_process";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./check-lessons.mjs";
 import { decide } from "./guard-instructions.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
-// Code points, not escapes, so this file holds none of them. Names from the Unicode
-// Character Database (UnicodeData.txt, Unicode 18.0.0).
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
+// A family emoji joins its parts with U+200D, a flag spells its region in tags.
+const EMOJI = /\p{RGI_Emoji}/gv;
+// Names for the common ones, as code points, so this file holds none of them. From the
+// Unicode Character Database (UnicodeData.txt, Unicode 18.0.0).
 const NAMES = new Map([
   [0x061c, "ARABIC LETTER MARK"],
   [0x200b, "ZERO WIDTH SPACE"],
@@ -38,7 +42,7 @@ const NAMES = new Map([
   [0x2069, "POP DIRECTIONAL ISOLATE"],
   [0xfeff, "ZERO WIDTH NO-BREAK SPACE"],
 ]);
-const nameOf = (cp) => NAMES.get(cp) ?? (cp >= 0xe0000 && cp <= 0xe007f ? "TAG CHARACTER" : null);
+const nameOf = (cp) => NAMES.get(cp) ?? (cp >= 0xe0000 && cp <= 0xe007f ? "TAG CHARACTER" : "");
 
 // git finds the repository from the folder: GIT_DIR or GIT_WORK_TREE could point it elsewhere.
 const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !["GIT_DIR", "GIT_WORK_TREE"].includes(key.toUpperCase())));
@@ -46,15 +50,16 @@ const git = (cwd, args) => spawnSync("git", args, { cwd, encoding: "utf8", maxBu
 
 function hidden(text, file) {
   const found = [];
-  text.split("\n").forEach((line, i) => {
+  text.split(/\r\n|\r|\n/).forEach((line, i) => {
     let col = 0;
-    for (const c of line) {
+    // Each emoji becomes as many x as it has code points, so columns stay right.
+    for (const c of line.replace(EMOJI, (emoji) => "x".repeat([...emoji].length))) {
       col += 1;
       const cp = c.codePointAt(0);
-      const name = nameOf(cp);
-      if (name === null || (cp === 0xfeff && i === 0 && col === 1)) continue;
+      if (!IGNORABLE.test(c) || (cp === 0xfeff && i === 0 && col === 1)) continue;
       const code = `U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
-      found.push(`${file}:${i + 1}:${col}: ${code} ${name} is invisible and can hide or reorder the text an agent reads. Delete it.`);
+      const name = nameOf(cp);
+      found.push(`${file}:${i + 1}:${col}: ${code}${name ? ` ${name}` : ""} is invisible and can hide or reorder the text an agent reads. Delete it.`);
     }
   });
   return found;
@@ -77,9 +82,16 @@ function run(folder) {
   // A file is checked when the guard would not let an agent write it on a branch other than lesson/*.
   const protectedFile = (file) =>
     decide({ toolName: "Write", filePath: join(root, file), cwd: root, platform: process.platform, git: { isRepo: true, root, branch: "main" }, config }).decision !== "allow";
-  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))].filter(
-    (file) => protectedFile(file) && statSync(join(root, file), { throwIfNoEntry: false })?.isFile(),
-  );
+  // git lists a link to a folder as one entry; each file under it is judged at its path
+  // through the link, where agents load it.
+  const throughLinks = (file) => {
+    const full = join(root, file);
+    if (!lstatSync(full, { throwIfNoEntry: false })?.isSymbolicLink() || !statSync(full, { throwIfNoEntry: false })?.isDirectory()) return [file];
+    return readdirSync(full, { recursive: true }).map((sub) => `${file}/${sub.replaceAll("\\", "/")}`);
+  };
+  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))]
+    .flatMap(throughLinks)
+    .filter((file) => protectedFile(file) && statSync(join(root, file), { throwIfNoEntry: false })?.isFile());
   return { files, problems: files.flatMap((file) => hidden(readFileSync(join(root, file), "utf8"), file)) };
 }
 

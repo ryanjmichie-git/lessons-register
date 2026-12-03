@@ -7,6 +7,10 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  # The folder that holds the kit's scripts.
+  KIT: .claude/hooks
+
 jobs:
   verify:
     # Paths, case rules and shells differ by OS, and the kit is Windows first.
@@ -25,7 +29,11 @@ jobs:
         with:
           node-version: '24'
 
-      # The same command as "verify" in .lessons-register.json (default npm run verify).
-      # It must run check-lessons and check-instructions. If it needs packages, install
-      # them in a step before this one.
+      # The kit's checks run from this file, not from package.json, so a change to the
+      # verify script cannot switch them off.
+      - run: node ${{ env.KIT }}/check-lessons.mjs
+      - run: node ${{ env.KIT }}/check-instructions.mjs
+
+      # Your own checks: the same command as "verify" in .lessons-register.json
+      # (default npm run verify). If it needs packages, install them before this step.
       - run: npm run verify
