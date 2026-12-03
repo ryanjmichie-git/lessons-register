@@ -142,9 +142,12 @@ User-level install (`kit/bin/install-guard.mjs`):
   found by its path, without case on Windows and macOS. Through a junction, a symbolic
   link, an 8.3 short name, `\\?\` or `\\localhost\C$`, `--apply` adds a second entry for
   the same copy, and `--remove` takes out only the entry in its own spelling. It keeps
-  the copy while any entry left runs a path ending in
-  `hooks\lessons-register\guard-instructions.mjs`, and names that entry. Until then the
-  guard runs twice on each edit.
+  the copy while any entry left may run it, that is, runs a path ending in
+  `hooks\lessons-register\guard-instructions.mjs`, and names that entry. A hook of your
+  own whose path ends that way keeps the copy too; delete the copy by hand then. Until
+  the second entry is out, the guard runs twice on each edit. If the copy was deleted
+  by hand and an entry left with `"onFailure": "block"` still names it, `--remove` says
+  every edit is blocked and exits 1.
 
 Loading the lessons (`kit/bin/sync-lessons.mjs`, the AGENTS.md block, the skill):
 
