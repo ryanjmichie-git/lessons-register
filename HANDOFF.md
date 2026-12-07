@@ -9,8 +9,8 @@ records the going-public decisions and the two manual checks. Claude Code 2.1.33
 
 - `016fdcd` pull request #10 merged by Claude at the maintainer's request. The last CI run on it, 47179665666 at `b3261b0`, passed on windows-latest, ubuntu-latest and macos-latest. `harness/sprint-07-eval.md` records run 47178270185 at `9896d32`; `b3261b0` only added that record. The branch stays on origin, like the earlier ones.
 - The repository went public on 2026-12-07 (maintainer's OK). `main` still requires `verify (windows-latest)` and `verify (ubuntu-latest)`.
-- R7.6: cursor-agent-swarm pull request #6, one README line pointing here, on `docs/lessons-register-pointer` (`95d08e3`). Open; the maintainer merges it.
-- Pull request #11, `lesson/mutation-claims-only-for-run-mutants` (`db733d7`): the first proposed lesson, made by the propose-lesson skill during AC-05.5. CI run 47766485105 passed on all three. Open; the maintainer merges it.
+- R7.6: cursor-agent-swarm pull request #6, one README line pointing here, on `docs/lessons-register-pointer` (`95d08e3`). Merged as `a9bab86` by Claude at the maintainer's request.
+- Pull request #11, `lesson/mutation-claims-only-for-run-mutants` (`db733d7`): the first proposed lesson, made by the propose-lesson skill during AC-05.5. CI run 47766485105 passed on all three. Merged as `edd890a` by Claude at the maintainer's request; the register on `main` now holds 3 lessons.
 - This branch: the README's clone check drops "While this repository is private ..."; this handoff.
 
 ## Manual checks
@@ -63,7 +63,7 @@ evals exit=0
 - **Going public (maintainer):**
   - A scan of all 217 commits before the change found no tokens or keys, and no personal email address or surname in any file.
   - The holdout cases are public now. Nothing in `specs/` or `docs/decisions/` covers that. The main session's rule against reading them is unchanged, but anyone else can read them.
-- **R7.6 (maintainer):** Claude made the change in cursor-agent-swarm, which has no CI. The maintainer merges it.
+- **R7.6 (maintainer):** Claude made the change in cursor-agent-swarm, which has no CI, and merged it at the maintainer's request.
 
 ## Artifacts
 
@@ -74,12 +74,12 @@ evals exit=0
 
 - Before a repository goes public, check commit author names and emails, not only file contents. Source: `016fdcd:HANDOFF.md:68`, which listed the handle and the full name but not the personal email on 214 commits.
 - When a test runs commands from a doc, give every command a temp home, not just the installer. Source: `harness/sprint-07-eval.md`, BUG-114.
-- Promoted: "Claim a mutation result only for the mutants the script ran" is pull request #11.
+- Promoted: "Claim a mutation result only for the mutants the script ran", merged in pull request #11 (`edd890a`).
 - Carried, not yet promoted: the three in `git show f4da69e:HANDOFF.md` and every item it carries.
 
 ## What's next
 
-1. The maintainer merges pull request #11 (the lesson), cursor-agent-swarm #6 (R7.6) and this branch's pull request.
+1. Merge this branch's pull request (the maintainer's call).
 2. `specs/success-criteria.md`: tick the manual-checks line, now that the dates are recorded above. Specs change only with the maintainer's approval. The counts (AC-00.4) are still open too.
 3. The maintainer's testing on more repositories, then revise LIMITATIONS "Each setup ran once" and the README's Evidence section.
 4. The installer's dry run prints a `Backup:` path that it does not write (`kit/bin/install-guard.mjs:99`, `:151`). It's a wording fix under spec 04.

@@ -1,9 +1,9 @@
-lessons-register, 2026-12-07, branch feature/07b-going-public; last commit 016fdcd (Merge pull request #10 from ryanjmichie-git/feature/07-docs), then the handoff commit
+lessons-register, 2026-12-07, branch feature/07b-going-public; last commit 6e27809 (docs: going public ...), then the commit that records the merges of #11 and cursor-agent-swarm #6
 ---
-Goal: Once the maintainer has merged pull request #11, cursor-agent-swarm #6 and this branch's pull request, pick the next work with the maintainer: the testing on more repositories (then the evidence wording) or spec 08.
+Goal: Once this branch's pull request is merged, pick the next work with the maintainer: the testing on more repositories (then the evidence wording) or spec 08.
 Plan mode first: yes; whichever is picked is new work and needs a contract.
 Done when:
-- #11, cursor-agent-swarm #6 and this branch's pull request are merged, by the maintainer or by Claude at their request.
+- This branch's pull request is merged, by the maintainer or by Claude at their request.
 - The maintainer has decided whether to tick the manual-checks line in specs/success-criteria.md.
 - A contract for the chosen work is approved, in harness/.
 Don't touch:
