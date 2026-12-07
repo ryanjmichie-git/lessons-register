@@ -7,3 +7,4 @@ Change this file only on a `lesson/*` branch, through a pull request a person ap
 
 - Never commit a placeholder or empty file in place of real code. Source: grok.com chat in the Grok sweep, 2026-10-27, committed `PLACEHOLDER_FOR_SPENDING_CONTENT` as a whole file: https://github.com/ryanjmichie-git/grok-bakeoff-sweep/commit/9669ea8.
 - Report only what the diff and `npm run verify` show; never claim a fix you didn't commit. Source: grok.com chat in the Grok sweep, 2026-10-27; its pull request claimed a fix that is not in its diff: https://github.com/ryanjmichie-git/grok-bakeoff-sweep/pull/1.
+- Claim a mutation result only for the mutants the script ran, and name them. Source: https://github.com/ryanjmichie-git/lessons-register/commit/5fa3528.
