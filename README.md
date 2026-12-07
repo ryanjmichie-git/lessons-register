@@ -181,8 +181,7 @@ A person runs each once on a real machine and records the date in `HANDOFF.md`.
 
 - **The clone from GitHub.** On a machine with no GitHub sign-in, run
   `git clone https://github.com/ryanjmichie-git/lessons-register`. Expect a
-  `lessons-register` folder. While this repository is private, the clone fails for
-  anyone without access.
+  `lessons-register` folder.
 
 - **The user-level install (AC-04.3).** After `--apply`, make an empty folder outside
   any git repo, start Claude Code in it, and ask it to create a CLAUDE.md there. Expect
