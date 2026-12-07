@@ -476,3 +476,88 @@ Scenarios (temp folders, Windows 11, core.ignorecase true), `node kit/bin/check-
 Gate: `npm run verify` exit 0, 267 tests pass, 0 skipped; guard/dev 68/68, lessons/dev 17/17.
 Holdout (`--suite all --split holdout --quiet`): guard 17/17, lessons 7/7, critical 0.
 `kit/bin/check-instructions.mjs` was mutated twice and restored from a byte copy; `git status` clean before this section was added.
+
+## CI evidence (main session, after the approved push), 2026-12-03
+
+Pull request #8, merged as `a6c9a57`.
+
+| Run | Commit | windows-latest | ubuntu-latest | macos-latest |
+| --- | --- | --- | --- | --- |
+| 47123130540 | `9a62f32` | pass, 3m49s | pass, 47s | **fail**, 48s: BUG-014's variant test in `kit/test/check-lessons.test.mjs` |
+| 47124788389 | `fc6e234` | pass, 4m18s | pass, 39s | first attempt cancelled: "The job was not acquired by Runner of type hosted even after multiple attempts" (GitHub: macOS arm64 capacity); re-run: pass, 1m11s |
+
+Per leg at `fc6e234`: windows 267 pass, 0 skipped; ubuntu 255 pass, 12 skipped; macOS
+258 pass, 9 skipped. Each leg: `check-lessons: ok`, `check-instructions: ok (17
+instruction files)`, guard/dev 68/68, lessons/dev 17/17.
+
+- **First macOS failure:** git on macOS precomposes a decomposed path by default
+  (`core.precomposeunicode`), so the test's NFD variant of `docs/Équipe.md` became the
+  copy's own spelling. The check still failed the branch (exit 1) and named the copy.
+  `fc6e234` sets `core.precomposeunicode false` in that test's repo, as it already
+  sets `core.ignorecase false`: the scenario changed, not the assertion. The test is
+  from sprint 01; no macOS leg had run it before.
+- **D2:** macOS (1m11s) is faster than Windows (4m18s), so it stays in the matrix.
+- **Not yet closed:** D6. A required `verify (macos-latest)` check would block every
+  merge while GitHub has no macOS runner, as in run 47124788389's first attempt and
+  run 47136506495's; D6 should weigh that.
+
+### AC-06.3 (main session), 2026-12-03
+
+The maintainer made branch `throwaway/ac-06-3` from `main` (`a6c9a57`), added one
+line to `lessons/team-lessons.md` by hand, committed and pushed it, and opened draft
+pull request #9. Run 47136506495 failed on every leg at the workflow's own
+`Run node kit/bin/check-lessons.mjs` step, before `npm run verify`:
+
+| Leg | Job | Result |
+| --- | --- | --- |
+| windows-latest | 144371494257 | failure at `check-lessons` |
+| ubuntu-latest | 144371621642 | failure at `check-lessons` |
+| macos-latest | 144371490324 (attempt 2; attempt 1 got no runner and was cancelled) | failure at `check-lessons` |
+
+Each leg printed:
+
+```
+lessons/team-lessons.md: changed on branch "throwaway/ac-06-3". This file changes only on a lesson/* branch: propose lessons through the propose-lesson skill, and a person approves the pull request.
+##[error]Process completed with exit code 1.
+```
+
+### D6 (main session), 2026-12-03
+
+The maintainer chose to require `verify (windows-latest)` and `verify (ubuntu-latest)`
+only: a required macOS check would block every merge while GitHub has no macOS runner
+(runs 47124788389 and 47136506495). macOS still runs on every pull request. The check
+names on `a6c9a57` match the doc: all three are from app `github-actions` (id 15368).
+
+| Step | Command | Result |
+| --- | --- | --- |
+| 1 | `gh api repos/OWNER/REPO/branches/main/protection` | 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." The repository is private and the account was on GitHub Free. `.../rulesets` gave the same 403. |
+| 2 | The maintainer upgraded the account to GitHub Pro; step 1 again | 404 "Branch not protected"; `.../rulesets` returned `[]` |
+| 3 | `gh api -X PUT .../branches/main/protection --input protection.json`, the doc's body without the macOS line | **422**, nothing changed (the GET still gave 404) |
+| 4 | The same, without `"contexts": []` | exit 0 |
+| 5 | `gh api .../branches/main/protection/required_status_checks` | the two checks, `app_id` 15368 |
+
+Step 3 printed:
+
+```
+No subschema in "anyOf" matched.
+More than one subschema in "oneOf" matched.
+Not all subschemas of "allOf" matched.
+For 'anyOf/1', {"strict" => false, "contexts" => [], "checks" => [{"context" => "verify (windows-latest)"}, {"context" => "verify (ubuntu-latest)"}]} is not a null. (HTTP 422)
+```
+
+So the contract's open question ("Whether `contexts` may be `[]` beside `checks`") is
+settled: it may not. A body sets one of the two. Step 5 printed (owner and repository
+replaced by OWNER/REPO):
+
+```
+{"url":"https://api.github.com/repos/OWNER/REPO/branches/main/protection/required_status_checks","strict":false,"contexts":["verify (windows-latest)","verify (ubuntu-latest)"],"contexts_url":"https://api.github.com/repos/OWNER/REPO/branches/main/protection/required_status_checks/contexts","checks":[{"context":"verify (windows-latest)","app_id":15368},{"context":"verify (ubuntu-latest)","app_id":15368}]}
+```
+
+GitHub filled `contexts` from `checks` and set `app_id` itself. Step 4's response also
+showed the other defaults: `enforce_admins`, `allow_force_pushes`, `allow_deletions`,
+`required_linear_history` and `required_signatures` all `false`.
+
+`docs/github-setup.md`, section 3: the body drops `"contexts": []`; a note says branch
+protection needs a public repository or a paid plan; a paragraph says how to keep a
+check running but not required; "The command has not been run against a repository
+yet" is replaced by a pointer to this section.

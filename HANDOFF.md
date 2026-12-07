@@ -1,41 +1,35 @@
 # Handoff
 
-Date: 2026-12-03. Sprint 06 (spec 06, GitHub enforcement) built: red-team, then
-evaluator rounds 1 PASS, 2 FAIL, 3 FAIL, 4 FAIL, 5 PASS (2 to 5 scoped). Pull request
-#7 merged earlier today (`10b63ab`, main CI green on both legs, run 47043345905).
-Branch `feature/06-github-enforcement`, made from `10b63ab`: 27 commits plus this
-handoff, not pushed. Claude Code 2.1.334 (`claude --version`), Windows 11, Node 24.
+Date: 2026-12-03. Sprint 07 (spec 07, docs and release) built on `feature/07-docs`,
+from `main` at `a6c9a57`: docs-reviewer round 1 FAIL, round 2 PASS (scoped), evaluator
+PASS. Not pushed; no pull request. The same branch first closed sprint 6 (AC-06.3, D6).
+Claude Code 2.1.334 (`claude --version`), Windows 11, Node v24.14.1.
 
 ## Built
 
-- `55e7385` contract (D1 to D6); `be65ad6` amended after the red-team (D1, D3 changed).
-- `8af3440` research: `docs/research/cloud-agents.md`, `docs/research/github-codeowners-protection.md`.
-- `ad82dd5` test, `589175d` feat: `kit/bin/check-instructions.mjs`, run in verify; raw U+FEFF in `check-lessons.mjs` and `install-guard.mjs` replaced by escapes.
-- `42d6d58` test, `93183d6` feat: workflow template (3 OS, Node 24, actions v7); this repo's workflow is the template but for its `KIT:` line. `363d4cb` feat: CODEOWNERS template.
-- `ebb3a9f` docs: `docs/github-setup.md`; LIMITATIONS "GitHub layer".
-- `2817607` red-team (F1 to F8); `9b56568` test, `74847ca` fix: F1 (the workflow runs both kit checks itself), F2 (Unicode `Default_Ignorable_Code_Point` outside whole emoji), F4 (symlinked folders), F7 (lone CR); `c593081` docs.
-- `ce6c109` round 1 PASS (BUG-104 Major, 105 to 107 Minor). `8d8603f`, `32f9515`: BUG-104, a protected file must be valid UTF-8.
-- `c2ff399` round 2 FAIL (BUG-108 Critical). `135129d`, `a7c61bc`, `4a6d26f`: NUL bytes fail; control characters but tab, LF and CR fail.
-- `342ec75` round 3 FAIL (BUG-109 Critical). `d6f9896`, `4eae444`: a `working-tree-encoding` attribute on a protected file fails.
-- `97bd7f3` round 4 FAIL (BUG-110 Critical, 111, 112 Minor). `aaadf93`, `5f75ade`: the attribute is asked at the file's path and at its real path.
-- `6dd3b5b` round 5 PASS.
+- `81ebf16` D6: `main` requires `verify (windows-latest)` and `verify (ubuntu-latest)`. `docs/github-setup.md`'s body drops `"contexts": []` (it gave 422) and notes the 403 on a private repo under GitHub Free.
+- `91069bf` the sprint 07 contract, approved.
+- `5fa3528` the README rewrite (R7.1), `docs/GUARDING-INSTRUCTION-FILES.md` (R7.2), and `scripts/dev/readme.test.mjs` (AC-07.2 to 07.4).
+- `e8c84b3` LIMITATIONS in three parts (R7.3).
+- `f650967` docs-reviewer round 1 fixes (3 Critical, 1 Major).
+- `e32d005` round 2 fixes (6 Minor, 1 Nit).
+- `89e2b91` evaluator PASS; BUG-113 and BUG-114 fixed in the test.
 
 Commit messages that are wrong (history not rewritten):
 
-- `a7c61bc` was committed with verify red (262/263: the kit import rule read `Buffer.from("# Rules")` in the new test as an import); `4a6d26f` fixed the test.
-- `c2ff399` says the round 2 evaluator used "about 28k tokens"; the harness count is 39.1k.
+- `5fa3528` says the mutation for each copy-table row was killed. Only the hooks and settings rows were tried; the skill and import rows survived until `89e2b91` (BUG-113).
+- Carried: `a7c61bc` and `c2ff399` (`git show f4da69e:HANDOFF.md`).
 
 ## Test status
 
 ```
 > lessons-register@0.0.0 verify
 > node scripts/dev/check-harness.mjs && node kit/bin/check-lessons.mjs && node kit/bin/check-instructions.mjs && node --test && node evals/run.mjs --gate
-
 check-harness: ok (40 acceptance criteria, agents, commands, specs and eval files)
 check-lessons: ok (lessons/team-lessons.md, 2 lessons)
 check-instructions: ok (17 instruction files)
-ℹ tests 267
-ℹ pass 267
+ℹ tests 271
+ℹ pass 271
 ℹ fail 0
 ℹ skipped 0
 lessons/dev: 17/17 pass | critical 0 | soft 0 | friction 0 | errors 0
@@ -54,46 +48,59 @@ score lessons/dev critical=0 soft=0 friction=0 errors=0 pass=17/17
 evals exit=0
 ```
 
-Holdout (evaluator, `--quiet`, every round): guard 17/17, lessons 7/7. Round 5
-(`harness/sprint-06-eval.md`): Protection 10, Correctness 9, Friction 9, Portability 8
-(CI not run), Honesty 9, Simplicity 9. Mutation checks (session scratchpad, main
-session): 21 mutants, all killed; the evaluator's round 1 run left two alive (BUG-106).
+Holdout (evaluator, `--quiet`): guard 17/17, lessons 7/7. Evaluator scores: Protection 10,
+Correctness 8, Portability 9, Honesty 9, Simplicity 8; Friction not graded (nothing
+touched it). Mutation runs on the README test: `harness/sprint-07-eval.md`. The latest
+run kills all five copy rows and `"verify": "node -e 0"`. A home probe passes now and
+fails against the test at `e32d005`.
 
-Subagent tokens (harness count) against budget: docs-researcher 101.6k (80k + 20k),
-red-teamer 45.5k (40k), evaluator 77.7k (60k), 39.1k (30k), 41.4k (30k), 36.7k (30k),
-34.8k (25k), code-simplifier 21.0k (25k, no change). Total about 398k; every
-evaluator run went over its budget.
+Subagent tokens (harness count) against budget: docs-reviewer 74.5k (40k), 69.2k
+(30k); evaluator 56.7k (40k cap, the maintainer's choice). Total 200.4k against the
+contract's 180k. Every run went over its cap.
 
 ## Decisions
 
-- D1 changed (red-team F1, maintainer): the workflow runs `check-lessons` and `check-instructions` as its own steps, because `package.json`'s verify line is covered by no guard and no code owner.
-- D3 changed (F2, maintainer): Unicode's `Default_Ignorable_Code_Point` (4,174 code points) in place of a 21-entry list, whole `RGI_Emoji` sequences exempt; the list missed 14 invisible characters.
-- Control characters other than tab, LF and CR fail (maintainer): ESC codes and backspace hide text in a terminal; found by the main session, not a reviewer.
-- Encoding, four bugs of one class (BUG-104, 108, 109, 110: the check read a file in other bytes than an agent might). BUG-104: the maintainer chose the fail-safe "must be valid UTF-8" over failing only the attribute. Each byte test then had a dodge; the class closed when the route that changes the bytes (a `working-tree-encoding` attribute, at the file's path and its real path) failed, and the docs claimed only "read as UTF-8".
-- Fix rounds 3 and 4 went past the sprint command's limit of two, each approved by the maintainer.
-- Actions at v7: checkout v7 blocks fork code only for `pull_request_target` and `workflow_run` (research note, section 9). macOS added (D2), kept only if its job is no slower than Windows.
-- BUG-105, 106, 107 [Minor] deferred by the standing rule (fix behavior bugs before a first pull request, defer message and test-gap ones); BUG-112 was fixed with BUG-110.
-- No CODEOWNERS file for this repo: it would name the maintainer's account in a public file.
+- **D6:** `verify (macos-latest)` runs but is not required (maintainer). A GitHub macOS outage would otherwise block every merge. The maintainer upgraded to GitHub Pro, because the private repo on Free gave 403.
+- **R7.4:** no file-history tool named (maintainer).
+- **R7.6:** deferred until this repo is public (maintainer). cursor-agent-swarm is public, so a link to a private repo would 404. This closes BUG-115.
+- **Bake-off source:** the maintainer allowed one read-only `gh` read of the bake-off repos. The branch lists of grok-bakeoff-arena and grok-bakeoff-sweep back "each setup ran once". The wording will be revised after the maintainer's testing on more repositories.
+- **D2:** repository setup is a copy table on a `lesson/setup` branch, because the register changes only on `lesson/*`. There is no repo installer: one would change spec 04.
+- **D7:** README URLs carry the account handle, because R7.1 requires the demo link. The docs-reviewer found two more places, both left for the maintainer to decide before the repo goes public:
+  - GitHub's merge-commit subjects carry the handle;
+  - one web-merge commit's author field carries the maintainer's full name.
+- **Fixed BUG-113 and BUG-114:** both are test-only, fixed under the standing rule (fix behavior gaps before a first pull request). No second evaluator round, because the sprint was over budget.
+- **No code-simplifier:** `kit/` is unchanged. The suite does not graduate (spec 00).
 
 ## Artifacts
 
-- `kit/bin/check-instructions.mjs`; `kit/test/check-instructions.test.mjs` (23 tests).
-- `kit/templates/github/workflows/verify.yml`, `kit/templates/github/CODEOWNERS`; `.github/workflows/verify.yml`.
-- `docs/github-setup.md`; `docs/LIMITATIONS.md` ("GitHub layer"); `docs/research/cloud-agents.md`, `docs/research/github-codeowners-protection.md`.
-- `harness/sprint-06-contract.md`, `harness/sprint-06-eval.md` (rounds 1 to 5); `evals/proposed/2026-12-03-ci.md` (red-team, 10 proposed tests).
+- `README.md`, `docs/GUARDING-INSTRUCTION-FILES.md` (602 words), `docs/LIMITATIONS.md`, `scripts/dev/readme.test.mjs`.
+- `harness/sprint-07-contract.md`, `harness/sprint-07-eval.md` (two docs-reviewer rounds and the evaluator, verbatim, with the fix tables).
+- `docs/github-setup.md` section 3 and `docs/research/github-codeowners-protection.md` section 7 (D6); `harness/sprint-06-eval.md`, "D6".
 
 ## Proposed lessons
 
-- Commit a fix only when `npm run verify` exits 0: chain the commit to verify's exit code; a pipe to grep hides it. Source: commit `a7c61bc`, committed with 262/263.
-- Build a hidden or control character from its code point (`String.fromCodePoint(0x202e)`); never type a `\u` escape in a file or command: the Write, Edit and Bash tools write the raw character. Source: `git show 589175d -- kit/bin/check-lessons.mjs` (a raw U+FEFF in a regex).
-- When a check must read a file as an agent does, close the route that changes the bytes (an attribute, a link) instead of guessing the encoding harder. Source: `harness/sprint-06-eval.md`, BUG-104, 108, 109, 110.
-- Carried, not yet promoted: the three in `git show 3b729ba:HANDOFF.md` and every item it carries.
+- Claim a mutation result only for the mutants the script ran, and name them. Source: commit `5fa3528`, against `harness/sprint-07-eval.md` ("A commit message that was wrong").
+- When a test runs commands from a doc, give every command a temp home, not just the installer. Source: `harness/sprint-07-eval.md`, BUG-114.
+- Carried, not yet promoted: the three in `git show f4da69e:HANDOFF.md` and every item it carries.
 
 ## What's next
 
-1. Ask, then push `feature/06-github-enforcement` and open the pull request. CI must be green on windows-latest, ubuntu-latest and macos-latest; compare the macOS job time with Windows (D2) and drop macOS from both workflows and the AC-06.1 test if it is slower.
-2. After the merge, AC-06.3: the maintainer makes a throwaway branch from `main` and commits an edit to `lessons/team-lessons.md` by hand (the guard denies an agent's edit there by design). Claude pushes it (ask), opens a draft pull request, records that `check-lessons` fails on each leg, closes it and deletes the branch (ask).
-3. D6, with the maintainer's OK: run `docs/github-setup.md`'s `gh api -X PUT` on this repo's `main`, record the output and the `required_status_checks` GET, and drop "The command has not been run against a repository yet" from the doc.
-4. Sprint 7 (spec 07, docs and release): README rewrite, `docs/GUARDING-INSTRUCTION-FILES.md`, LIMITATIONS in three parts, docs-reviewer PASS; ask the maintainer about R7.4 and R7.6 first.
-5. The maintainer's manual checks: AC-04.3 (not run as of 2026-12-03) and AC-05.5; record dates here.
-6. Carried: BUG-089 class (a device-path rule needs a spec 02 decision); the guard's symlink gap (LIMITATIONS); BUG-092, 093, 094, 101, 102, 103, 105, 106, 107; the flaky Stop gate test (`kit/test/stop-verify.test.mjs:296`); promoting proposed cases; housekeeping of temp folders.
+1. With the maintainer's OK: push `feature/07-docs` and open its pull request. `verify (windows-latest)` and `verify (ubuntu-latest)` are required; macOS runs. Record the run in `harness/sprint-07-eval.md`.
+2. Before the repo goes public (the maintainer's call), decide:
+   - the handle in merge-commit subjects and the full name in one author field (changing either means rewriting history);
+   - then R7.6 (a pointer from cursor-agent-swarm, on a `docs/` branch there; ask first) and the manual check "The clone from GitHub".
+3. The maintainer's testing on more repositories, then revise LIMITATIONS "Each setup ran once" and the README's Evidence section.
+4. Manual checks: AC-04.3 and AC-05.5 (not run as of 2026-12-03) and the clone check. Record dates here.
+5. Not fixed (listed in `harness/sprint-07-eval.md`, round 1):
+   - long sentences in older text (LIMITATIONS, `docs/github-setup.md`, `docs/stop-gate.md`);
+   - the test does not parse `~~~` fences;
+   - Manual checks are matched by substring.
+6. Delete the temp folders the subagents could not remove: `C:\Users\User\AppData\Local\Temp\drv07.CAuU`, `C:\Users\User\AppData\Local\Temp\drv07r2.qTSx`, and the evaluator's `/tmp/tmp.whN8XH3G8t/lr` (Git Bash path).
+7. Spec 08 (optional, paid; ask first). `specs/success-criteria.md` counts (AC-00.4).
+8. Carried:
+   - the BUG-089 class;
+   - the guard's symlink gap;
+   - BUG-092, 093, 094, 101, 102, 103, 105, 106, 107;
+   - the flaky Stop gate test (`kit/test/stop-verify.test.mjs:296`);
+   - promoting proposed cases;
+   - housekeeping of temp folders.

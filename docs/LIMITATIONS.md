@@ -1,7 +1,12 @@
 # Limitations
 
-What the kit does not do, and what is not proven yet. Each part of the kit adds its
-limits here as it is built; the full page (spec 07) comes with the docs sprint.
+What the kit does not do, and what is not proven yet, in three parts:
+
+- **By design:** limits the kit chose, and what each choice gives up.
+- **Real constraints:** limits set by the tools and platforms the kit runs on.
+- **Not yet verified:** claims that no test or live run has confirmed.
+
+For the short version, read [GUARDING-INSTRUCTION-FILES.md](GUARDING-INSTRUCTION-FILES.md).
 
 ## By design
 
@@ -98,7 +103,9 @@ Stop gate (`kit/bin/stop-verify.mjs`):
 - **It lets a red turn end.** After the same failure 3 times in a row (numbers
   ignored), or after 8 blocks in one turn, the turn ends with a message to the person
   that the repo is red. The next turn starts without Claude being told, unless the
-  person says so.
+  person says so. The count of identical failures carries over: if a later turn ends
+  on the same failure, the gate lets it end without a block
+  (`kit/test/stop-verify.test.mjs`, "the count carries over to the next turn").
 - **A config it cannot use, or no verify command, does not block.** It runs nothing
   and tells the person at each stop. Claude cannot fix the config off a `lesson/*`
   branch, and a block would push it to add a weak `verify` script.
@@ -362,7 +369,7 @@ GitHub layer (`docs/github-setup.md`):
   pull requests (`docs/github-setup.md`, section 4); until there is a second reviewer,
   CODEOWNERS only names who owns what.
 
-## What "ask" does in each permission mode
+### What "ask" does in each permission mode
 
 The guard answers "ask" for most instruction files, and the template adds `ask` rules
 for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
@@ -380,13 +387,37 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
 
 ## Not yet verified
 
+Whether lessons help:
+
+- **Each setup ran once.** The Grok bake-offs gave one task to several agent setups,
+  side by side. The five seed lessons (`kit/test/fixtures/seed-lessons-original.md`)
+  cite the sweep and a pilot run. Each setup
+  ran one time. grok-bakeoff-arena has one `run/<setup>-1` branch for each of its four
+  setups, and grok-bakeoff-sweep has one for each of its three. Branch lists, read
+  2026-12-03: https://github.com/ryanjmichie-git/grok-bakeoff-arena/branches,
+  https://github.com/ryanjmichie-git/grok-bakeoff-sweep/branches. One run shows what
+  can go wrong, not how often. This will be revised after testing on more
+  repositories.
+- **The register has no run data yet.** No run has compared an agent that loads the
+  register with one that does not.
+- **The paired replay has not been run.** The proposed test rebuilds about 10 tasks
+  from the seed lessons, plus 5 controls. It runs each with and without the register:
+  about 90 runs, estimated at $290 (`hillclimb/program.md`, "Hill C"). It is a later
+  project (`specs/00-product.md`, "Non-goals").
+
+The kit:
+
 - **Base refs in CI.** The GitHub docs do not say whether `origin/<base>` exists
-  after `actions/checkout` with `fetch-depth: 0` on a pull request, or whether HEAD
-  is detached on a push (`docs/research/github-actions-refs.md`, sections 4 and 5).
-  The first pull request run of the lesson check will show it.
-- **macOS.** No test or CI leg runs there. Path case should behave as on Windows,
-  because the default macOS disk also ignores case; that is not tested. The guard's
-  macOS rules are tested only through `decide`, with paths written by hand.
+  after `actions/checkout` with `fetch-depth: 0` on a pull request. Nor do they say
+  whether HEAD is detached on a push (`docs/research/github-actions-refs.md`, sections
+  4 and 5).
+  This repository's runs show it works. On pull request #9 (run 47136506495), the
+  check found the base and named the branch. Push runs on `main` pass (run
+  47128233440). That rests on these runs, not on a documented promise.
+- **macOS.** A CI leg runs on `macos-latest` since sprint 6 (run 47124788389: 258
+  tests pass, the 9 Windows-only tests skip), including the three that need a disk
+  that ignores case. The guard's Unicode-form rule is tested only through `decide`,
+  with paths written by hand. No one has used the kit on a Mac.
 - **The "Not documented" rows above.** A person checks them once in a real session
   (a temp folder, the template, one CLAUDE.md edit in default, acceptEdits and
   bypassPermissions) and records the result in HANDOFF.md.
@@ -396,8 +427,8 @@ for the fixed names (ADR 0005). What a person sees depends on the mode. Sources:
 - **The Stop gate's messages.** The docs say `systemMessage` is shown to the user, but
   the Stop section does not say so for Stop in particular
   (`docs/research/claude-code-stop-hook.md` §2). A person checks once that the "repo
-  is red" message shows in a real session. The gate's timeout test runs on Windows
-  and Linux (CI); macOS is not tested.
+  is red" message shows in a real session. The gate's timeout test runs on Windows,
+  Linux and macOS (CI).
 - **Cursor's side of the loading.** Every Cursor fact comes from docs.grok.com
   (Cursor's desktop app is now called Grok Build), read through a tool that returns
   processed text (`docs/research/tool-loading.md`, GROK-HOST). That Cursor loads the

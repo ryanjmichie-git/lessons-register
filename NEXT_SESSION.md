@@ -1,11 +1,18 @@
-lessons-register, 2026-12-03, branch feature/06-github-enforcement; last commit 6dd3b5b (docs: sprint 06 eval round 5 PASS (evaluator, scoped)), plus the handoff commit
+lessons-register, 2026-12-03, branch feature/07-docs; last commit 89e2b91 (test: evaluator PASS; BUG-113 and BUG-114 fixed), then the handoff commit
 ---
-Goal: Ship sprint 6: push and merge feature/06-github-enforcement with CI green on every OS, close AC-06.3 and D6, then start sprint 7 (spec 07, docs and release) with a contract the maintainer approves.
-Plan mode first: no for the push, AC-06.3 and D6 (planned in harness/sprint-06-contract.md); yes for sprint 7 (harness/sprint-07-contract.md from harness/templates/contract.md, approved before writing).
+Goal: Ship sprint 7. With the maintainer's OK, push feature/07-docs and open its pull request. Get CI green and record the run.
+Plan mode first: no; nothing new is built, and the contract (harness/sprint-07-contract.md) and HANDOFF.md cover the steps.
 Done when:
-- The pull request for feature/06-github-enforcement is open (ask first), CI is green on windows-latest, ubuntu-latest and macos-latest, the macOS job time is recorded beside Windows (D2), and the maintainer has merged it.
-- AC-06.3: a throwaway pull request with the maintainer's hand-made edit to lessons/team-lessons.md fails check-lessons on each leg; its link is in harness/sprint-06-eval.md; it is closed.
-- D6: with the maintainer's OK, the gh api command from docs/github-setup.md has run on this repo's main; its output is recorded and the doc no longer says it has not been run.
-- Branch feature/07-<slug> is made from the updated main and harness/sprint-07-contract.md is written and approved.
-Don't touch: evals/**/holdout.jsonl (and do not select its lines in the editor); specs, evals/criteria.md, evals/gate.json and hillclimb/program.md without approval; lessons/team-lessons.md outside a lesson/* branch (the AC-06.3 edit is the maintainer's, by hand); anything under ~/.claude, ~/.cursor, ~/.grok or in other repos (R7.6 touches cursor-agent-swarm only after asking); never run install-guard.mjs without --home and a temp folder; no push, pull request, merge, repo setting or branch deletion without asking. Never type a \u escape for a hidden character in a file or command; build it from its code point. Commit a fix only when npm run verify exits 0. The kit guard is live here with "onFailure": "block", the kit Stop gate is this repo's Stop hook, and .claude/skills/propose-lesson/ must stay byte-equal to the kit template.
-Read first: HANDOFF.md, harness/sprint-06-contract.md (D2, D4, D6), harness/sprint-06-eval.md ("Round 5 (scoped)"), docs/github-setup.md (section 3), specs/07-docs.md
+- The maintainer has OK'd the push and the pull request.
+- verify (windows-latest) and verify (ubuntu-latest), both required, are green, and macOS is green too. The run ID is in harness/sprint-07-eval.md.
+- The pull request is merged, by the maintainer or by Claude at their request.
+- HANDOFF.md records the maintainer's choices on going public: the handle in merge commits, the full name in one author field, and R7.6.
+Don't touch:
+- evals/**/holdout.jsonl (and do not select its lines in the editor);
+- specs, evals/criteria.md, evals/gate.json and hillclimb/program.md, without approval;
+- lessons/team-lessons.md, outside a lesson/* branch;
+- anything under ~/.claude, ~/.cursor or ~/.grok, or in other repos (cursor-agent-swarm only for R7.6, after asking);
+- install-guard.mjs, except with --home and a temp folder;
+- no push, pull request, merge, repo setting, visibility change or history rewrite without asking.
+Commit only when npm run verify exits 0.
+Read first: HANDOFF.md, harness/sprint-07-eval.md (Evaluator, and "Evaluator bugs: what the main session did"), harness/sprint-07-contract.md, README.md

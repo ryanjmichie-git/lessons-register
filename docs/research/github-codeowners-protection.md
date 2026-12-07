@@ -24,6 +24,7 @@ Sources: https://docs.github.com/en/rest/branches/branch-protection (update) ; h
   `gh api -X PUT repos/OWNER/REPO/branches/main/protection --input body.json`, body
   `{"required_status_checks":{"strict":false,"contexts":[],"checks":[{"context":"verify (windows-latest)"},{"context":"verify (ubuntu-latest)"}]},"enforce_admins":false,"required_pull_request_reviews":null,"restrictions":null}`.
   Whether `contexts` may be `[]` when `checks` is set: Not found.
+  Observed 2026-12-03 (`harness/sprint-06-eval.md`, "D6"): it may not. That body returns 422 "More than one subschema in "oneOf" matched"; with `checks` only, it succeeds.
 - Matrix check names (`verify (windows-latest)`): Not found in the docs read. Branch-protection page says only "job names are unique across all workflows".
 - Rulesets: `POST /repos/{owner}/{repo}/rulesets`; required `name`, `enforcement` (`disabled|active|evaluate`); optional `target`, `conditions`, `rules`, `bypass_actors`.
   Rule `required_status_checks`: `parameters.required_status_checks[]` = `{context, integration_id?}`, plus required `strict_required_status_checks_policy`.
@@ -31,6 +32,7 @@ Sources: https://docs.github.com/en/rest/branches/branch-protection (update) ; h
 - Recommended? Not found; the rulesets page lists advantages: "Multiple rulesets can apply to the same branch at the same time, while only one branch protection rule applies."
 - Free plan: Not found for private repos. Protected-branch page: restrictions available "in public repositories owned by a GitHub Free organization"; rulesets page names Team and Enterprise plans and is silent on Free.
   Public vs private for a personal Free repo: Not found.
+  Observed 2026-12-03 (`harness/sprint-06-eval.md`, "D6"): on a personal private repo under Free, branch protection and rulesets return 403 "Upgrade to GitHub Pro or make this repository public to enable this feature"; after an upgrade to Pro, branch protection can be set and the rulesets list returns `[]` (no ruleset was created).
 
 ## 8. Self-approval, code owner review, admin bypass
 - Author approval. Quote: "Pull request authors cannot approve their own pull requests."
